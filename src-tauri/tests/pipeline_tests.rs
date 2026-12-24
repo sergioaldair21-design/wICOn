@@ -81,10 +81,10 @@ fn decodes_all_required_input_formats_and_exports_multi_res_ico() {
             &session,
             &TransformOptions::default(),
             &STANDARD_RESOLUTIONS,
-            true,
+            false,
         )
         .unwrap_or_else(|e| panic!("preview {name}: {e}"));
-        assert_eq!(preview.resolutions.len(), 7);
+        assert_eq!(preview.resolutions.len(), STANDARD_RESOLUTIONS.len());
         assert!(preview.estimated_ico_bytes > 500);
         assert!(preview.canvas_data_url.starts_with("data:image/png;base64,"));
 
@@ -104,17 +104,24 @@ fn decodes_all_required_input_formats_and_exports_multi_res_ico() {
                 },
                 png_size: None,
             },
-            true,
+            false,
             false,
         )
         .unwrap_or_else(|e| panic!("export {name}: {e}"));
 
-        assert_eq!(exported.resolution_count, 7);
+        assert_eq!(exported.resolution_count, STANDARD_RESOLUTIONS.len());
         let written_bytes = std::fs::read(&out_ico).unwrap();
         let report = validate_ico_bytes(&written_bytes, Some(&STANDARD_RESOLUTIONS)).unwrap();
         assert!(report.is_valid);
-        assert!(report.all_png_encoded);
-        assert_eq!(report.entry_count, 7);
+        assert!(!report.all_png_encoded);
+        assert_eq!(report.entry_count, STANDARD_RESOLUTIONS.len());
+        for entry in &report.entries {
+            if entry.width < 256 {
+                assert!(!entry.is_png, "expected DIB for {}px in {name}", entry.width);
+            } else {
+                assert!(entry.is_png, "expected PNG for 256px in {name}");
+            }
+        }
         if expect_alpha {
             assert!(report.has_transparency, "expected transparency preserved for {name}");
         }
@@ -164,16 +171,19 @@ fn icns_end_to_end_picks_largest_entry_allows_switching_and_exports_ico() {
         &ExportOptions {
             format: ExportFormat::Ico,
             output_path: out_ico.to_string_lossy().to_string(),
-            resolutions: vec![16, 24, 32, 48, 64, 128, 256],
+            resolutions: STANDARD_RESOLUTIONS.to_vec(),
             transform: TransformOptions::default(),
             png_size: None,
         },
-        true,
+        false,
         false,
     )
     .unwrap();
-    assert_eq!(ico_res.resolution_count, 7);
+    assert_eq!(ico_res.resolution_count, STANDARD_RESOLUTIONS.len());
     assert!(ico_res.has_transparency);
+    let validation = ico_res.validation.as_ref().unwrap();
+    assert!(validation.is_valid);
+    assert!(!validation.all_png_encoded);
 
     let png_res = export_single(
         &session.active_image,

@@ -358,8 +358,9 @@ pub fn resize_rgba_linear_progressive(
     let mut cur_w = sw;
     let mut cur_h = sh;
 
-    // Progressive 2×2 linear-light box halving while much larger than target.
-    while cur_w > tw * 2 && cur_h > th * 2 {
+    // Progressive 2×2 linear-light box halving while > 4× target so Lanczos/Bicubic
+    // retains crisp high-frequency strokes on 48–96px icons without pre-blurring.
+    while cur_w > tw * 4 && cur_h > th * 4 {
         let (next, nw, nh) = box_halve_linear(&cur, cur_w, cur_h);
         cur = next;
         cur_w = nw;
@@ -513,6 +514,8 @@ pub fn apply_adaptive_unsharp_mask(
         (1, 0.55)
     } else if target_size <= 48 {
         (1, 0.65)
+    } else if target_size <= 96 {
+        (1, 0.72)
     } else if target_size <= 128 {
         (2, 0.80)
     } else {
@@ -580,8 +583,10 @@ pub fn apply_adaptive_unsharp_mask(
             1.35
         } else if target_size <= 48 {
             1.15
+        } else if target_size <= 96 {
+            1.00
         } else if target_size <= 128 {
-            0.90
+            0.85
         } else {
             0.65
         }
@@ -616,7 +621,7 @@ pub fn apply_edge_alpha_crispness(
     algorithm: ResizeAlgorithm,
 ) {
     let clamped = edge_crispness.clamp(0.0, 1.0);
-    if clamped <= 0.001 || target_size > 64 || algorithm == ResizeAlgorithm::Nearest {
+    if clamped <= 0.001 || target_size > 96 || algorithm == ResizeAlgorithm::Nearest {
         return;
     }
 
@@ -626,8 +631,10 @@ pub fn apply_edge_alpha_crispness(
         0.80
     } else if target_size <= 48 {
         0.55
-    } else {
+    } else if target_size <= 64 {
         0.30
+    } else {
+        0.18
     };
     let amount = (clamped * size_weight * 0.65).clamp(0.0, 0.65);
 
@@ -774,7 +781,7 @@ fn render_from_prepared(
     let mut draw_h = draw_h_f.round().clamp(1.0, (target_size * 8) as f32) as u32;
 
     // Even-parity snapping keeps centered small square icons aligned to whole pixels.
-    if target_size <= 64
+    if target_size <= 96
         && options.offset_x.abs() < 0.01
         && options.offset_y.abs() < 0.01
         && draw_w == draw_h
@@ -1179,7 +1186,7 @@ mod tests {
                 ..Default::default()
             };
             let frames = render_all_resolutions(&src, &STANDARD_RESOLUTIONS, &opts).unwrap();
-            assert_eq!(frames.len(), 7);
+            assert_eq!(frames.len(), STANDARD_RESOLUTIONS.len());
             for (expected, (actual, img)) in STANDARD_RESOLUTIONS.iter().zip(frames.iter()) {
                 assert_eq!(expected, actual);
                 assert_eq!(img.dimensions(), (*expected, *expected));

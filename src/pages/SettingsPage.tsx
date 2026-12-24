@@ -36,6 +36,8 @@ export function SettingsPage({ settings, updater, onSaveSettings, onError }: Set
   const [draft, setDraft] = useState<AppSettings>(settings);
   const [savedNotice, setSavedNotice] = useState(false);
   const [apiStatus, setApiStatus] = useState<MacOsIconsCapabilityStatus | null>(null);
+  const [refreshingCache, setRefreshingCache] = useState(false);
+  const [cacheNotice, setCacheNotice] = useState<string | null>(null);
 
   useEffect(() => {
     setDraft(settings);
@@ -60,6 +62,22 @@ export function SettingsPage({ settings, updater, onSaveSettings, onError }: Set
       if (dir) setDraft((prev) => ({ ...prev, defaultOutputDir: dir }));
     } catch (err) {
       onError('No se pudo abrir el selector', err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleRefreshIconCache = async () => {
+    setRefreshingCache(true);
+    setCacheNotice(null);
+    try {
+      const msg = await tauriApi.refreshWindowsIconCache();
+      setCacheNotice(msg);
+    } catch (err) {
+      onError(
+        'No se pudo refrescar la caché de iconos',
+        err instanceof Error ? err.message : String(err),
+      );
+    } finally {
+      setRefreshingCache(false);
     }
   };
 
@@ -421,9 +439,11 @@ export function SettingsPage({ settings, updater, onSaveSettings, onError }: Set
               style={{ backgroundColor: 'var(--bg-input)', borderColor: 'var(--border-subtle)' }}
             >
               <div>
-                <div className="text-[12.5px] font-medium">Codificar todas las capas ICO como PNG</div>
+                <div className="text-[12.5px] font-medium">
+                  Forzar compresión PNG en todas las capas ICO (modo compacto)
+                </div>
                 <div className="text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
-                  Recomendado para Windows 10 y Windows 11. Preserva canal alfa de 32 bits y máxima calidad.
+                  Desactivado (recomendado para Windows 10/11): guarda capas menores a 256 px en BMP/DIB de 32 bits con alfa y 256×256 en PNG para máxima nitidez en el escritorio. Actívalo solo para archivos más pequeños (web/favicon).
                 </div>
               </div>
               <input
@@ -435,6 +455,32 @@ export function SettingsPage({ settings, updater, onSaveSettings, onError }: Set
                 className="mt-1 h-4 w-4 accent-blue-500"
               />
             </label>
+
+            <div
+              className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3"
+              style={{ backgroundColor: 'var(--bg-input)', borderColor: 'var(--border-subtle)' }}
+            >
+              <div className="min-w-0 flex-1">
+                <div className="text-[12.5px] font-medium">Caché de iconos de Windows</div>
+                <div className="text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
+                  Si reemplazaste un archivo .ico y el escritorio sigue mostrando la versión anterior borrosa, actualiza la caché del sistema.
+                </div>
+                {cacheNotice && (
+                  <div className="mt-1 text-[11px]" style={{ color: 'var(--success)' }}>
+                    {cacheNotice}
+                  </div>
+                )}
+              </div>
+              <button
+                type="button"
+                disabled={refreshingCache}
+                onClick={() => void handleRefreshIconCache()}
+                className="btn-secondary flex shrink-0 items-center gap-1.5 px-3 py-1.5 text-[12px] disabled:opacity-60"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${refreshingCache ? 'animate-spin' : ''}`} />
+                Refrescar caché de iconos de Windows
+              </button>
+            </div>
 
             <label
               className="flex cursor-pointer items-start justify-between gap-3 rounded-lg border p-3"

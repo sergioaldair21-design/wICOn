@@ -357,7 +357,7 @@ export function BatchPage({
                     onChange={(e) => onChangePngSize(Number(e.target.value))}
                     className="studio-input font-mono-num w-full px-3 py-2 text-[12px]"
                   >
-                    {[16, 24, 32, 48, 64, 128, 256, 512, 1024].map((s) => (
+                    {[16, 24, 32, 48, 64, 72, 96, 128, 256, 512, 1024].map((s) => (
                       <option key={s} value={s}>
                         {s} × {s} px
                       </option>

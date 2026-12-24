@@ -1,4 +1,5 @@
-import { CheckCircle2, Download, FolderOpen, ShieldCheck } from 'lucide-react';
+import { useState } from 'react';
+import { CheckCircle2, Download, FolderOpen, RefreshCw, ShieldCheck } from 'lucide-react';
 import {
   type ExportFormat,
   type ExportResult,
@@ -21,7 +22,7 @@ interface ExportPanelProps {
   onExport: () => void;
 }
 
-const PNG_SIZES = [16, 24, 32, 48, 64, 128, 256, 512, 1024];
+const PNG_SIZES = [16, 24, 32, 48, 64, 72, 96, 128, 256, 512, 1024];
 
 export function ExportPanel({
   sourceInfo,
@@ -35,6 +36,25 @@ export function ExportPanel({
   lastExport,
   onExport,
 }: ExportPanelProps) {
+  const [cacheNotice, setCacheNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  const [refreshingCache, setRefreshingCache] = useState(false);
+
+  const handleRefreshIconCache = async () => {
+    setRefreshingCache(true);
+    setCacheNotice(null);
+    try {
+      const msg = await tauriApi.refreshWindowsIconCache();
+      setCacheNotice({ ok: true, text: msg });
+    } catch (err) {
+      setCacheNotice({
+        ok: false,
+        text: err instanceof Error ? err.message : String(err),
+      });
+    } finally {
+      setRefreshingCache(false);
+    }
+  };
+
   const maxSelectedRes =
     selectedResolutions.length > 0 ? Math.max(...selectedResolutions) : 256;
 
@@ -62,7 +82,7 @@ export function ExportPanel({
             {
               id: 'ico',
               label: 'ICO multirresolución',
-              desc: 'Contenedor Windows con capas PNG independientes',
+              desc: 'Estándar Windows: BMP 32-bit (<256 px) + PNG 256 px',
             },
             {
               id: 'png',
@@ -193,7 +213,9 @@ export function ExportPanel({
             <div className="flex items-center gap-1.5" style={{ color: 'var(--text-primary)' }}>
               <ShieldCheck className="h-3.5 w-3.5" style={{ color: 'var(--success)' }} />
               Validado: {lastExport.validation.entryCount} capas
-              {lastExport.validation.allPngEncoded ? ' · 100% PNG' : ' · Mixto'}
+              {lastExport.validation.allPngEncoded
+                ? ' · 100% PNG'
+                : ' · Estándar Windows (BMP + PNG 256)'}
             </div>
           )}
           <div
@@ -211,6 +233,27 @@ export function ExportPanel({
             <FolderOpen className="h-3.5 w-3.5" />
             Mostrar en carpeta
           </button>
+          {lastExport.format === 'ico' && (
+            <>
+              <button
+                type="button"
+                disabled={refreshingCache}
+                onClick={() => void handleRefreshIconCache()}
+                className="btn-secondary flex w-full items-center justify-center gap-1.5 px-3 py-1.5 text-[11.5px] disabled:opacity-60"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${refreshingCache ? 'animate-spin' : ''}`} />
+                Refrescar caché de iconos de Windows
+              </button>
+              {cacheNotice && (
+                <div
+                  className="text-[10.5px]"
+                  style={{ color: cacheNotice.ok ? 'var(--text-secondary)' : '#f87171' }}
+                >
+                  {cacheNotice.text}
+                </div>
+              )}
+            </>
+          )}
         </div>
       )}
     </div>

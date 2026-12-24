@@ -14,10 +14,14 @@ fn main() {
     let master = rasterize_svg(&svg_bytes, 1024).expect("Error rasterizando app-icon.svg");
     let frames = render_all_resolutions(&master, &STANDARD_RESOLUTIONS, &TransformOptions::default())
         .expect("Error generando resoluciones del icono");
-    let ico_bytes = generate_ico_bytes(&frames, true).expect("Error generando icon.ico");
+    let ico_bytes = generate_ico_bytes(&frames, false).expect("Error generando icon.ico");
     let report = validate_ico_bytes(&ico_bytes, Some(&STANDARD_RESOLUTIONS))
         .expect("Error validando icon.ico");
-    assert!(report.is_valid && report.all_png_encoded && report.entry_count == 7);
+    assert!(
+        report.is_valid
+            && !report.all_png_encoded
+            && report.entry_count == STANDARD_RESOLUTIONS.len()
+    );
 
     let out_ico = icons_dir.join("icon.ico");
     fs::write(&out_ico, &ico_bytes).expect("No se pudo escribir icon.ico");
@@ -29,7 +33,7 @@ fn main() {
     }
 
     println!(
-        "Generado {} ({} bytes, {} capas PNG: {:?})",
+        "Generado {} ({} bytes, {} capas Windows BMP+PNG: {:?})",
         out_ico.display(),
         ico_bytes.len(),
         report.entry_count,

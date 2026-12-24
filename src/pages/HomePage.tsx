@@ -22,7 +22,7 @@ const CAPABILITIES = [
   {
     icon: Layers,
     title: 'ICO multirresolución real',
-    desc: 'Genera independientemente 16, 24, 32, 48, 64, 128 y 256 px codificados en PNG con canal alfa.',
+    desc: 'Genera independientemente 12 resoluciones (16 a 256 px, incluyendo 72 y 96 px) en formato estándar Windows (BMP 32-bit + PNG 256).',
   },
   {
     icon: Sparkles,
@@ -251,7 +251,7 @@ export function HomePage({
                   Salida
                 </div>
                 <div className="flex flex-wrap gap-1.5">
-                  {['ICO (16–256 PNG)', 'PNG', 'PNG transparente'].map((f) => (
+                  {['ICO (Windows 16–256)', 'PNG', 'PNG transparente'].map((f) => (
                     <span
                       key={f}
                       className="font-mono-num rounded-md border px-2 py-0.5 text-[11px]"

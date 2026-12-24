@@ -40,6 +40,7 @@ pub fn run() {
             commands::auto_calibrate_icon,
             commands::export_icon,
             commands::validate_ico_file,
+            commands::refresh_windows_icon_cache,
             commands::scan_folder_images,
             commands::start_batch_conversion,
             commands::cancel_batch_conversion,

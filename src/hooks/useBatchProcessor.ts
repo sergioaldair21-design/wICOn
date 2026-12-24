@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { tauriApi } from '../services/tauriApi';
 import {
   DEFAULT_TRANSFORM_OPTIONS,
@@ -13,12 +13,14 @@ import { extractErrorMessage, getFileName, isSupportedFileName } from '../utils/
 
 export interface UseBatchProcessorOptions {
   settings: AppSettings;
+  settingsLoaded: boolean;
   onComplete?: (summary: BatchSummary) => void;
   onError?: (title: string, detail: string) => void;
 }
 
 export function useBatchProcessor({
   settings,
+  settingsLoaded,
   onComplete,
   onError,
 }: UseBatchProcessorOptions) {
@@ -48,6 +50,29 @@ export function useBatchProcessor({
   const [succeededCount, setSucceededCount] = useState(0);
   const [failedCount, setFailedCount] = useState(0);
   const [summary, setSummary] = useState<BatchSummary | null>(null);
+  const syncedSettingsRef = useRef(false);
+
+  useEffect(() => {
+    if (!settingsLoaded || syncedSettingsRef.current) return;
+    syncedSettingsRef.current = true;
+    if (queue.length === 0) {
+      setResolutions(
+        settings.defaultResolutions.length > 0
+          ? settings.defaultResolutions
+          : [...STANDARD_RESOLUTIONS],
+      );
+      setTransform({
+        ...DEFAULT_TRANSFORM_OPTIONS,
+        algorithm: settings.defaultAlgorithm,
+        fitMode: settings.defaultFitMode,
+        sharpen: settings.defaultSharpen,
+        adaptiveSharpen: settings.defaultAdaptiveSharpen,
+        edgeCrispness: settings.defaultEdgeCrispness,
+        linearLight: settings.defaultLinearLight,
+      });
+      setOverwrite(settings.overwriteExistingFiles);
+    }
+  }, [settingsLoaded, settings, queue.length]);
 
   useEffect(() => {
     if (!outputDir && settings.defaultOutputDir) {

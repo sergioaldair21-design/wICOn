@@ -142,6 +142,11 @@ export const tauriApi = {
     });
   },
 
+  async refreshWindowsIconCache(): Promise<string> {
+    assertTauri();
+    return invoke<string>('refresh_windows_icon_cache');
+  },
+
   // Batch processing
   async scanFolderImages(folderPath: string): Promise<string[]> {
     assertTauri();

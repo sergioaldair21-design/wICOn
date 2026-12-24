@@ -7,9 +7,10 @@ interface ResolutionSelectorProps {
 }
 
 const PRESETS: Array<{ label: string; sizes: number[] }> = [
-  { label: 'Todas (7)', sizes: [16, 24, 32, 48, 64, 128, 256] },
-  { label: 'Estándar', sizes: [16, 32, 48, 256] },
-  { label: 'Alta densidad', sizes: [48, 64, 128, 256] },
+  { label: 'Todas Windows + HiDPI (12)', sizes: [16, 20, 24, 32, 40, 48, 60, 64, 72, 96, 128, 256] },
+  { label: 'Escritorio estándar (8)', sizes: [16, 24, 32, 48, 64, 72, 96, 256] },
+  { label: 'Compacto (5)', sizes: [16, 32, 48, 96, 256] },
+  { label: 'Alta densidad (6)', sizes: [48, 64, 72, 96, 128, 256] },
 ];
 
 export function ResolutionSelector({ selected, onChange }: ResolutionSelectorProps) {
@@ -30,11 +31,11 @@ export function ResolutionSelector({ selected, onChange }: ResolutionSelectorPro
           <h3 className="text-[13px] font-semibold">Resoluciones incluidas en ICO</h3>
         </div>
         <span className="font-mono-num text-[11px]" style={{ color: 'var(--text-muted)' }}>
-          {selected.length} / {STANDARD_RESOLUTIONS.length} capas PNG
+          {selected.length} / {STANDARD_RESOLUTIONS.length} capas ICO
         </span>
       </div>
 
-      <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-7">
+      <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-6">
         {STANDARD_RESOLUTIONS.map((size) => {
           const active = selected.includes(size);
           return (

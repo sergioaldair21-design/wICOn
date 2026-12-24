@@ -51,6 +51,7 @@ export function App() {
 
   const workspace = useIconWorkspace({
     settings,
+    settingsLoaded,
     onExportSuccess: (result) => {
       pushToast(
         'success',
@@ -65,6 +66,7 @@ export function App() {
 
   const batch = useBatchProcessor({
     settings,
+    settingsLoaded,
     onComplete: (summary) => {
       if (summary.cancelled) {
         pushToast(

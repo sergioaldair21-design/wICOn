@@ -3,10 +3,11 @@ use std::path::{Path, PathBuf};
 
 use crate::error::AppError;
 use crate::file_manager::write_bytes_safely;
-use crate::models::{AppSettings, STANDARD_RESOLUTIONS};
+use crate::models::{AppSettings, CURRENT_SETTINGS_SCHEMA_VERSION, STANDARD_RESOLUTIONS};
 
 const APP_DIR_NAME: &str = "WindowsIconStudio";
 const SETTINGS_FILE_NAME: &str = "settings.json";
+const LEGACY_V1_FULL_RESOLUTIONS: [u32; 7] = [16, 24, 32, 48, 64, 128, 256];
 
 fn settings_file_path() -> PathBuf {
     dirs::config_dir()
@@ -36,11 +37,27 @@ pub fn load_settings_from(path: &Path) -> Result<AppSettings, AppError> {
     if settings.default_resolutions.is_empty() {
         settings.default_resolutions = STANDARD_RESOLUTIONS.to_vec();
     }
+
+    if settings.settings_schema_version < CURRENT_SETTINGS_SCHEMA_VERSION {
+        settings.encode_all_as_png = false;
+
+        let mut normalized_res = settings.default_resolutions.clone();
+        normalized_res.sort_unstable();
+        normalized_res.dedup();
+        if normalized_res == LEGACY_V1_FULL_RESOLUTIONS {
+            settings.default_resolutions = STANDARD_RESOLUTIONS.to_vec();
+        }
+
+        settings.settings_schema_version = CURRENT_SETTINGS_SCHEMA_VERSION;
+        let _ = save_settings_to(path, &settings);
+    }
+
     Ok(settings)
 }
 
 pub fn save_settings(settings: &AppSettings) -> Result<AppSettings, AppError> {
     let mut normalized = settings.clone();
+    normalized.settings_schema_version = CURRENT_SETTINGS_SCHEMA_VERSION;
     normalized
         .default_resolutions
         .retain(|r| STANDARD_RESOLUTIONS.contains(r));
@@ -99,12 +116,15 @@ mod tests {
             default_linear_light: true,
             auto_check_updates: false,
             auto_install_updates: false,
+            settings_schema_version: CURRENT_SETTINGS_SCHEMA_VERSION,
         };
         save_settings_to(&file, &cfg).unwrap();
         let loaded = load_settings_from(&file).unwrap();
         assert_eq!(loaded.theme, ThemeMode::Light);
         assert_eq!(loaded.default_resolutions, vec![256, 16, 48]);
         assert_eq!(loaded.default_algorithm, ResizeAlgorithm::Bicubic);
+        assert!(loaded.encode_all_as_png);
+        assert_eq!(loaded.settings_schema_version, CURRENT_SETTINGS_SCHEMA_VERSION);
         assert!(!loaded.auto_calibrate_on_import);
         assert!((loaded.default_sharpen - 0.6).abs() < 0.001);
         assert!(!loaded.auto_check_updates);
@@ -127,6 +147,9 @@ mod tests {
         }"#;
         fs::write(&file, legacy_json).unwrap();
         let loaded = load_settings_from(&file).unwrap();
+        assert!(!loaded.encode_all_as_png);
+        assert_eq!(loaded.settings_schema_version, CURRENT_SETTINGS_SCHEMA_VERSION);
+        assert_eq!(loaded.default_resolutions, vec![16, 32, 48, 256]);
         assert!(loaded.auto_calibrate_on_import);
         assert!(loaded.default_adaptive_sharpen);
         assert!(loaded.default_linear_light);
@@ -134,5 +157,26 @@ mod tests {
         assert!((loaded.default_edge_crispness - 0.25).abs() < 0.001);
         assert!(loaded.auto_check_updates);
         assert!(!loaded.auto_install_updates);
+    }
+
+    #[test]
+    fn migrates_legacy_v1_full_resolutions_and_all_png_flag() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("settings.json");
+        let legacy_json = r#"{
+            "theme": "dark",
+            "defaultOutputDir": null,
+            "defaultResolutions": [16, 24, 32, 48, 64, 128, 256],
+            "defaultAlgorithm": "lanczos",
+            "defaultFitMode": "contain",
+            "encodeAllAsPng": true,
+            "overwriteExistingFiles": false,
+            "macosiconsApiKey": null
+        }"#;
+        fs::write(&file, legacy_json).unwrap();
+        let loaded = load_settings_from(&file).unwrap();
+        assert!(!loaded.encode_all_as_png);
+        assert_eq!(loaded.settings_schema_version, CURRENT_SETTINGS_SCHEMA_VERSION);
+        assert_eq!(loaded.default_resolutions, STANDARD_RESOLUTIONS.to_vec());
     }
 }

@@ -4,7 +4,7 @@ import { check, type DownloadEvent, type Update } from '@tauri-apps/plugin-updat
 import { isTauriRuntime } from './tauriApi';
 
 export const GITHUB_RELEASES_URL = 'https://github.com/sergioaldair21-design/wICOn/releases';
-export const FALLBACK_APP_VERSION = '1.1.0';
+export const FALLBACK_APP_VERSION = '1.1.1';
 
 export interface UpdateDownloadProgress {
   downloadedBytes: number;

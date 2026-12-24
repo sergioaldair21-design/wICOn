@@ -1,7 +1,13 @@
 use serde::{Deserialize, Serialize};
 
 /// Resoluciones estándar obligatorias para archivos ICO de Windows.
-pub const STANDARD_RESOLUTIONS: [u32; 7] = [16, 24, 32, 48, 64, 128, 256];
+pub const STANDARD_RESOLUTIONS: [u32; 12] = [16, 20, 24, 32, 40, 48, 60, 64, 72, 96, 128, 256];
+
+pub const CURRENT_SETTINGS_SCHEMA_VERSION: u32 = 2;
+
+fn default_legacy_schema_version() -> u32 {
+    1
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -348,6 +354,8 @@ pub struct AppSettings {
     pub auto_check_updates: bool,
     #[serde(default)]
     pub auto_install_updates: bool,
+    #[serde(default = "default_legacy_schema_version")]
+    pub settings_schema_version: u32,
 }
 
 impl Default for AppSettings {
@@ -358,7 +366,7 @@ impl Default for AppSettings {
             default_resolutions: STANDARD_RESOLUTIONS.to_vec(),
             default_algorithm: ResizeAlgorithm::Lanczos,
             default_fit_mode: FitMode::Contain,
-            encode_all_as_png: true,
+            encode_all_as_png: false,
             overwrite_existing_files: false,
             macosicons_api_key: None,
             auto_calibrate_on_import: true,
@@ -368,6 +376,7 @@ impl Default for AppSettings {
             default_linear_light: true,
             auto_check_updates: true,
             auto_install_updates: false,
+            settings_schema_version: CURRENT_SETTINGS_SCHEMA_VERSION,
         }
     }
 }

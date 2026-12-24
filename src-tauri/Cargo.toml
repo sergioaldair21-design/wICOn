@@ -1,6 +1,6 @@
 [package]
 name = "windows-icon-studio"
-version = "1.1.0"
+version = "1.1.1"
 description = "Aplicación profesional de conversión y optimización de iconos para Windows"
 authors = ["Windows Icon Studio"]
 edition = "2021"

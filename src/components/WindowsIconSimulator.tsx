@@ -9,15 +9,17 @@ interface WindowsIconSimulatorProps {
 }
 
 type SimulatorTab = 'grid' | 'desktop';
-type DesktopScale = 16 | 32 | 48 | 128 | 256;
+type DesktopScale = 16 | 32 | 48 | 72 | 96 | 128 | 256;
 type WallpaperStyle = 'dark-bloom' | 'light-bloom' | 'solid-dark' | 'solid-light';
 
 const DESKTOP_SCALES: Array<{ size: DesktopScale; label: string }> = [
   { size: 16, label: 'Pequeños (16 px)' },
   { size: 32, label: 'Lista / Barra (32 px)' },
   { size: 48, label: 'Medianos (48 px)' },
-  { size: 128, label: 'Grandes (128 px)' },
-  { size: 256, label: 'Muy grandes (256 px)' },
+  { size: 72, label: 'Escritorio 150% (72 px)' },
+  { size: 96, label: 'Grandes (96 px)' },
+  { size: 128, label: 'Muy grandes (128 px)' },
+  { size: 256, label: 'Extra grandes (256 px)' },
 ];
 
 export function WindowsIconSimulator({

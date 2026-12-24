@@ -17,6 +17,7 @@ import { extractErrorMessage, getFileStem } from '../utils/format';
 
 export interface UseIconWorkspaceOptions {
   settings: AppSettings;
+  settingsLoaded: boolean;
   onExportSuccess?: (result: ExportResult) => void;
   onError?: (title: string, detail: string) => void;
   onInfo?: (title: string, detail?: string) => void;
@@ -36,6 +37,7 @@ function buildDefaultTransform(settings: AppSettings): TransformOptions {
 
 export function useIconWorkspace({
   settings,
+  settingsLoaded,
   onExportSuccess,
   onError,
   onInfo,
@@ -68,7 +70,21 @@ export function useIconWorkspace({
   const calibrateSeqRef = useRef(0);
   const debounceRef = useRef<number | null>(null);
   const transformRef = useRef(transform);
+  const syncedSettingsRef = useRef(false);
   transformRef.current = transform;
+
+  useEffect(() => {
+    if (!settingsLoaded || syncedSettingsRef.current) return;
+    syncedSettingsRef.current = true;
+    if (sourceInfo === null) {
+      setSelectedResolutions(
+        settings.defaultResolutions.length > 0
+          ? settings.defaultResolutions
+          : [...STANDARD_RESOLUTIONS],
+      );
+      setTransform(buildDefaultTransform(settings));
+    }
+  }, [settingsLoaded, settings, sourceInfo]);
 
   const runAutoCalibrate = useCallback(
     async (baseTransform?: TransformOptions, silent = false): Promise<CalibrationReport | null> => {

@@ -1,4 +1,4 @@
-import type { ExportFormat, FitMode, ResizeAlgorithm } from './icon';
+import { STANDARD_RESOLUTIONS, type ExportFormat, type FitMode, type ResizeAlgorithm } from './icon';
 
 export type ThemeMode = 'dark' | 'light';
 
@@ -33,15 +33,16 @@ export interface AppSettings {
   defaultLinearLight: boolean;
   autoCheckUpdates: boolean;
   autoInstallUpdates: boolean;
+  settingsSchemaVersion?: number;
 }
 
 export const DEFAULT_APP_SETTINGS: AppSettings = {
   theme: 'dark',
   defaultOutputDir: null,
-  defaultResolutions: [16, 24, 32, 48, 64, 128, 256],
+  defaultResolutions: [...STANDARD_RESOLUTIONS],
   defaultAlgorithm: 'lanczos',
   defaultFitMode: 'contain',
-  encodeAllAsPng: true,
+  encodeAllAsPng: false,
   overwriteExistingFiles: false,
   macosiconsApiKey: null,
   autoCalibrateOnImport: true,
@@ -51,6 +52,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   defaultLinearLight: true,
   autoCheckUpdates: true,
   autoInstallUpdates: false,
+  settingsSchemaVersion: 2,
 };
 
 export interface ToastMessage {

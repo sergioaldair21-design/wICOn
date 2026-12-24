@@ -127,7 +127,7 @@ pub async fn render_preview(
         .settings
         .lock()
         .map(|s| s.encode_all_as_png)
-        .unwrap_or(true);
+        .unwrap_or(false);
 
     tokio::task::spawn_blocking(move || {
         let guard = session_arc
@@ -167,7 +167,7 @@ pub async fn export_icon(
         .settings
         .lock()
         .map(|s| s.encode_all_as_png)
-        .unwrap_or(true);
+        .unwrap_or(false);
 
     tokio::task::spawn_blocking(move || {
         let (image_clone, source_path, source_name) = {
@@ -209,6 +209,45 @@ pub async fn validate_ico_file(
 }
 
 #[tauri::command]
+pub async fn refresh_windows_icon_cache() -> Result<String, AppError> {
+    tokio::task::spawn_blocking(refresh_windows_icon_cache_blocking)
+        .await
+        .map_err(|e| AppError::Io(e.to_string()))?
+}
+
+#[cfg(target_os = "windows")]
+fn refresh_windows_icon_cache_blocking() -> Result<String, AppError> {
+    use std::os::windows::process::CommandExt;
+    use std::process::Command;
+
+    const CREATE_NO_WINDOW: u32 = 0x08000000;
+
+    let _ = Command::new("ie4uinit.exe")
+        .arg("-ClearIconCache")
+        .creation_flags(CREATE_NO_WINDOW)
+        .status();
+
+    let status = Command::new("ie4uinit.exe")
+        .arg("-show")
+        .creation_flags(CREATE_NO_WINDOW)
+        .status()
+        .map_err(|e| AppError::Io(format!("No se pudo ejecutar ie4uinit.exe: {e}")))?;
+
+    if !status.success() {
+        return Err(AppError::Io(format!(
+            "ie4uinit.exe -show devolvió el código {status}."
+        )));
+    }
+
+    Ok("Caché de iconos de Windows actualizada (ie4uinit -show). Si algún acceso directo aún se ve borroso, presiona F5 en el escritorio o reinicia el Explorador de Windows.".to_string())
+}
+
+#[cfg(not(target_os = "windows"))]
+fn refresh_windows_icon_cache_blocking() -> Result<String, AppError> {
+    Ok("La actualización de caché de iconos solo es necesaria en Windows.".to_string())
+}
+
+#[tauri::command]
 pub async fn scan_folder_images(folder_path: String) -> Result<Vec<String>, AppError> {
     tokio::task::spawn_blocking(move || scan_supported_images(Path::new(&folder_path)))
         .await
@@ -226,7 +265,7 @@ pub async fn start_batch_conversion(
         .settings
         .lock()
         .map(|s| s.encode_all_as_png)
-        .unwrap_or(true);
+        .unwrap_or(false);
 
     tokio::task::spawn_blocking(move || {
         run_batch_job(

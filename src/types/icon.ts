@@ -1,4 +1,4 @@
-export const STANDARD_RESOLUTIONS = [16, 24, 32, 48, 64, 128, 256] as const;
+export const STANDARD_RESOLUTIONS = [16, 20, 24, 32, 40, 48, 60, 64, 72, 96, 128, 256] as const;
 
 export type StandardResolution = (typeof STANDARD_RESOLUTIONS)[number];
 
