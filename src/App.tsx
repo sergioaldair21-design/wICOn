@@ -1,11 +1,13 @@
 import { useCallback, useState } from 'react';
 import { MacOsIconsModal } from './components/MacOsIconsModal';
 import { ToastContainer } from './components/ToastContainer';
+import { UpdateBanner } from './components/UpdateBanner';
 import { useBatchProcessor } from './hooks/useBatchProcessor';
 import { useHistory } from './hooks/useHistory';
 import { useIconWorkspace } from './hooks/useIconWorkspace';
 import { useSettings } from './hooks/useSettings';
 import { useTauriFileDrop } from './hooks/useTauriFileDrop';
+import { useUpdater } from './hooks/useUpdater';
 import { AppLayout } from './layouts/AppLayout';
 import { BatchPage } from './pages/BatchPage';
 import { ConverterPage } from './pages/ConverterPage';
@@ -44,7 +46,7 @@ export function App() {
     [pushToast],
   );
 
-  const { settings, updateSettings, toggleTheme } = useSettings();
+  const { settings, loaded: settingsLoaded, updateSettings, toggleTheme } = useSettings();
   const history = useHistory();
 
   const workspace = useIconWorkspace({
@@ -85,6 +87,14 @@ export function App() {
       }
       void history.refresh();
     },
+    onError,
+  });
+
+  const updater = useUpdater({
+    settings,
+    settingsLoaded,
+    canAutoInstall: workspace.sourceInfo === null && !batch.isRunning,
+    onInfo,
     onError,
   });
 
@@ -146,6 +156,14 @@ export function App() {
         batchCount={batch.queue.length}
         hasActiveIcon={workspace.sourceInfo !== null}
         isDraggingFiles={isDragging}
+        appVersion={updater.appVersion}
+        hasAvailableUpdate={updater.availableUpdate !== null}
+        topBanner={
+          <UpdateBanner
+            updater={updater}
+            onOpenSettings={() => setActivePage('settings')}
+          />
+        }
       >
         {activePage === 'home' && (
           <HomePage
@@ -162,6 +180,11 @@ export function App() {
             icnsInspection={workspace.icnsInspection}
             sourcePreviewUrl={workspace.sourcePreviewUrl}
             preview={workspace.preview}
+            calibrationReport={workspace.calibrationReport}
+            isCalibrating={workspace.isCalibrating}
+            compareRaw={workspace.compareRaw}
+            onToggleCompareRaw={() => workspace.setCompareRaw((prev) => !prev)}
+            onAutoCalibrate={() => void workspace.runAutoCalibrate()}
             transform={workspace.transform}
             onChangeTransform={workspace.setTransform}
             onResetTransform={workspace.resetTransform}
@@ -199,6 +222,8 @@ export function App() {
             onChangePngSize={batch.setPngSize}
             overwrite={batch.overwrite}
             onChangeOverwrite={batch.setOverwrite}
+            autoCalibrate={batch.autoCalibrate}
+            onChangeAutoCalibrate={batch.setAutoCalibrate}
             isRunning={batch.isRunning}
             completedCount={batch.completedCount}
             succeededCount={batch.succeededCount}
@@ -227,6 +252,7 @@ export function App() {
         {activePage === 'settings' && (
           <SettingsPage
             settings={settings}
+            updater={updater}
             onSaveSettings={handleSaveSettings}
             onError={onError}
           />

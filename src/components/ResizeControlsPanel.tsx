@@ -1,10 +1,13 @@
-import { SlidersHorizontal } from 'lucide-react';
-import type { FitMode, ResizeAlgorithm, TransformOptions } from '../types';
+import { SlidersHorizontal, Wand2 } from 'lucide-react';
+import type { CalibrationReport, FitMode, ResizeAlgorithm, TransformOptions } from '../types';
 
 interface ResizeControlsPanelProps {
   transform: TransformOptions;
   onChange: (updater: (prev: TransformOptions) => TransformOptions) => void;
   compact?: boolean;
+  onAutoCalibrate?: () => void;
+  isCalibrating?: boolean;
+  calibrationReport?: CalibrationReport | null;
 }
 
 const ALGORITHMS: Array<{ id: ResizeAlgorithm; label: string; hint: string }> = [
@@ -27,13 +30,85 @@ export function ResizeControlsPanel({
   transform,
   onChange,
   compact = false,
+  onAutoCalibrate,
+  isCalibrating = false,
+  calibrationReport = null,
 }: ResizeControlsPanelProps) {
+  const scoreDelta =
+    calibrationReport !== null
+      ? calibrationReport.calibratedSharpnessScore - calibrationReport.baselineSharpnessScore
+      : 0;
+
   return (
     <div className="studio-card flex flex-col gap-4 p-4">
       <div className="flex items-center gap-2">
         <SlidersHorizontal className="h-4 w-4" style={{ color: 'var(--accent)' }} />
         <h3 className="text-[13px] font-semibold">Motor de redimensionamiento</h3>
       </div>
+
+      {/* Auto-Calibrator card */}
+      {onAutoCalibrate && (
+        <div
+          className="space-y-2.5 rounded-xl border p-3"
+          style={{
+            backgroundColor: 'var(--bg-input)',
+            borderColor: calibrationReport ? 'var(--border-accent)' : 'var(--border-subtle)',
+          }}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <div className="text-[12px] font-semibold">Autocalibrador de nitidez</div>
+              <div className="text-[10.5px]" style={{ color: 'var(--text-muted)' }}>
+                Ajusta enfoque, bordes, luz lineal y margen macOS según la imagen.
+              </div>
+            </div>
+            <button
+              id="btn-auto-calibrate"
+              type="button"
+              disabled={isCalibrating}
+              onClick={onAutoCalibrate}
+              className="btn-primary flex shrink-0 items-center gap-1.5 px-3 py-1.5 text-[11.5px]"
+            >
+              <Wand2 className="h-3.5 w-3.5" />
+              {isCalibrating ? 'Calibrando…' : 'Autocalibrar'}
+            </button>
+          </div>
+
+          {calibrationReport && (
+            <div
+              className="space-y-1.5 border-t pt-2.5 text-[11px]"
+              style={{ borderColor: 'var(--border-subtle)' }}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-1.5">
+                <span
+                  className="rounded px-1.5 py-0.5 font-medium"
+                  style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+                >
+                  {calibrationReport.profileName}
+                </span>
+                <span className="font-mono-num" style={{ color: 'var(--text-secondary)' }}>
+                  Nitidez 32 px: {calibrationReport.baselineSharpnessScore} →{' '}
+                  <strong style={{ color: scoreDelta >= 0 ? 'var(--success)' : 'var(--text-primary)' }}>
+                    {calibrationReport.calibratedSharpnessScore}
+                  </strong>
+                  {scoreDelta > 0 ? ` (+${scoreDelta})` : ''}
+                </span>
+              </div>
+              {calibrationReport.detectedPaddingPct > 0 && (
+                <div className="font-mono-num text-[10.5px]" style={{ color: 'var(--text-muted)' }}>
+                  Margen detectado: {calibrationReport.detectedPaddingPct.toFixed(1)} % · Fuente:{' '}
+                  {calibrationReport.sourceSharpnessScore}/100
+                </div>
+              )}
+              <ul className="list-disc space-y-0.5 pl-4 text-[10.5px]" style={{ color: 'var(--text-secondary)' }}>
+                {calibrationReport.reasons.map((reason, idx) => (
+                  <li key={idx}>{reason}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Algorithm selector */}
       <div className="space-y-1.5">
@@ -136,10 +211,77 @@ export function ResizeControlsPanel({
             className="h-4 w-4 accent-blue-500"
           />
         </label>
+        {(transform.trimTransparent || transform.fitMode === 'auto') && (
+          <div className="rounded-lg border px-3 py-2" style={{ borderColor: 'var(--border-subtle)', backgroundColor: 'var(--bg-input)' }}>
+            <SliderField
+              label="Umbral alfa de recorte"
+              valueLabel={`${transform.trimAlphaThreshold}`}
+              min={1}
+              max={48}
+              step={1}
+              value={transform.trimAlphaThreshold}
+              onChange={(v) =>
+                onChange((prev) => ({ ...prev, trimAlphaThreshold: Math.round(v) }))
+              }
+            />
+            <div className="mt-1 text-[10px]" style={{ color: 'var(--text-muted)' }}>
+              Elimina márgenes de sombra macOS
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Sharpness & Precision section */}
+      <div className="space-y-3 border-t pt-3" style={{ borderColor: 'var(--border-subtle)' }}>
+        <div className="text-[11.5px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+          Nitidez y precisión
+        </div>
+        <SliderField
+          label="Enfoque (Unsharp Mask)"
+          valueLabel={`${Math.round(transform.sharpen * 100)}%`}
+          min={0}
+          max={1}
+          step={0.01}
+          value={transform.sharpen}
+          onChange={(v) => onChange((prev) => ({ ...prev, sharpen: v }))}
+        />
+        <SliderField
+          label="Firmeza de bordes (≤ 64 px)"
+          valueLabel={`${Math.round(transform.edgeCrispness * 100)}%`}
+          min={0}
+          max={1}
+          step={0.01}
+          value={transform.edgeCrispness}
+          onChange={(v) => onChange((prev) => ({ ...prev, edgeCrispness: v }))}
+        />
+        <div className="space-y-2">
+          <label className="flex cursor-pointer items-center justify-between rounded-lg border px-3 py-2 text-[12px]" style={{ borderColor: 'var(--border-subtle)', backgroundColor: 'var(--bg-input)' }}>
+            <span>Enfoque adaptativo (16–48 px)</span>
+            <input
+              type="checkbox"
+              checked={transform.adaptiveSharpen}
+              onChange={(e) =>
+                onChange((prev) => ({ ...prev, adaptiveSharpen: e.target.checked }))
+              }
+              className="h-4 w-4 accent-blue-500"
+            />
+          </label>
+          <label className="flex cursor-pointer items-center justify-between rounded-lg border px-3 py-2 text-[12px]" style={{ borderColor: 'var(--border-subtle)', backgroundColor: 'var(--bg-input)' }}>
+            <span>Reescalado en luz lineal progresivo</span>
+            <input
+              type="checkbox"
+              checked={transform.linearLight}
+              onChange={(e) =>
+                onChange((prev) => ({ ...prev, linearLight: e.target.checked }))
+              }
+              className="h-4 w-4 accent-blue-500"
+            />
+          </label>
+        </div>
       </div>
 
       {/* Sliders: Scale, Zoom, Offset X, Offset Y, Corner Radius */}
-      <div className="space-y-3">
+      <div className="space-y-3 border-t pt-3" style={{ borderColor: 'var(--border-subtle)' }}>
         <SliderField
           label="Escala"
           valueLabel={`${Math.round(transform.scale * 100)}%`}

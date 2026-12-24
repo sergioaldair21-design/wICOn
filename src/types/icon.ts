@@ -24,6 +24,11 @@ export interface TransformOptions {
   backgroundMode: BackgroundMode;
   backgroundColor: string;
   cornerRadius: number;
+  sharpen: number;
+  adaptiveSharpen: boolean;
+  edgeCrispness: number;
+  linearLight: boolean;
+  trimAlphaThreshold: number;
 }
 
 export const DEFAULT_TRANSFORM_OPTIONS: TransformOptions = {
@@ -38,7 +43,22 @@ export const DEFAULT_TRANSFORM_OPTIONS: TransformOptions = {
   backgroundMode: 'transparent',
   backgroundColor: '#0F172A',
   cornerRadius: 0,
+  sharpen: 0.45,
+  adaptiveSharpen: true,
+  edgeCrispness: 0.25,
+  linearLight: true,
+  trimAlphaThreshold: 16,
 };
+
+export interface CalibrationReport {
+  recommendedOptions: TransformOptions;
+  profileName: string;
+  detectedPaddingPct: number;
+  sourceSharpnessScore: number;
+  calibratedSharpnessScore: number;
+  baselineSharpnessScore: number;
+  reasons: string[];
+}
 
 export interface SourceImageInfo {
   fileName: string;

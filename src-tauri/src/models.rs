@@ -31,6 +31,22 @@ pub enum BackgroundMode {
     SolidColor,
 }
 
+pub fn default_sharpen() -> f32 {
+    0.45
+}
+
+pub fn default_true() -> bool {
+    true
+}
+
+pub fn default_edge_crispness() -> f32 {
+    0.25
+}
+
+pub fn default_trim_alpha_threshold() -> u8 {
+    16
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TransformOptions {
@@ -48,6 +64,21 @@ pub struct TransformOptions {
     pub background_color: String,
     /// Radio de esquinas redondeadas en porcentaje de la mitad del lado (0..=50).
     pub corner_radius: f32,
+    /// Intensidad de enfoque (Unsharp Mask en luminancia) entre 0.0 y 1.0.
+    #[serde(default = "default_sharpen")]
+    pub sharpen: f32,
+    /// Ajusta la fuerza de enfoque automáticamente según la resolución objetivo (16–256 px).
+    #[serde(default = "default_true")]
+    pub adaptive_sharpen: bool,
+    /// Firmeza de bordes semitransparentes para capas pequeñas (<= 64 px), entre 0.0 y 1.0.
+    #[serde(default = "default_edge_crispness")]
+    pub edge_crispness: f32,
+    /// Reescalado progresivo en espacio de luz lineal (sRGB -> lineal -> sRGB).
+    #[serde(default = "default_true")]
+    pub linear_light: bool,
+    /// Umbral alfa mínimo (1..=255) al recortar márgenes transparentes y sombras difusas.
+    #[serde(default = "default_trim_alpha_threshold")]
+    pub trim_alpha_threshold: u8,
 }
 
 impl Default for TransformOptions {
@@ -64,8 +95,25 @@ impl Default for TransformOptions {
             background_mode: BackgroundMode::Transparent,
             background_color: "#0F172A".to_string(),
             corner_radius: 0.0,
+            sharpen: default_sharpen(),
+            adaptive_sharpen: true,
+            edge_crispness: default_edge_crispness(),
+            linear_light: true,
+            trim_alpha_threshold: default_trim_alpha_threshold(),
         }
     }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CalibrationReport {
+    pub recommended_options: TransformOptions,
+    pub profile_name: String,
+    pub detected_padding_pct: f32,
+    pub source_sharpness_score: u32,
+    pub calibrated_sharpness_score: u32,
+    pub baseline_sharpness_score: u32,
+    pub reasons: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -201,6 +249,8 @@ pub struct BatchJobConfig {
     pub transform: TransformOptions,
     pub png_size: Option<u32>,
     pub overwrite: bool,
+    #[serde(default)]
+    pub auto_calibrate: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -284,6 +334,20 @@ pub struct AppSettings {
     pub encode_all_as_png: bool,
     pub overwrite_existing_files: bool,
     pub macosicons_api_key: Option<String>,
+    #[serde(default = "default_true")]
+    pub auto_calibrate_on_import: bool,
+    #[serde(default = "default_sharpen")]
+    pub default_sharpen: f32,
+    #[serde(default = "default_true")]
+    pub default_adaptive_sharpen: bool,
+    #[serde(default = "default_edge_crispness")]
+    pub default_edge_crispness: f32,
+    #[serde(default = "default_true")]
+    pub default_linear_light: bool,
+    #[serde(default = "default_true")]
+    pub auto_check_updates: bool,
+    #[serde(default)]
+    pub auto_install_updates: bool,
 }
 
 impl Default for AppSettings {
@@ -297,6 +361,13 @@ impl Default for AppSettings {
             encode_all_as_png: true,
             overwrite_existing_files: false,
             macosicons_api_key: None,
+            auto_calibrate_on_import: true,
+            default_sharpen: default_sharpen(),
+            default_adaptive_sharpen: true,
+            default_edge_crispness: default_edge_crispness(),
+            default_linear_light: true,
+            auto_check_updates: true,
+            auto_install_updates: false,
         }
     }
 }

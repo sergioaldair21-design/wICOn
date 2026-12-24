@@ -21,6 +21,7 @@ export interface BatchJobConfig {
   transform: TransformOptions;
   pngSize: number | null;
   overwrite: boolean;
+  autoCalibrate: boolean;
 }
 
 export interface BatchItemResult {

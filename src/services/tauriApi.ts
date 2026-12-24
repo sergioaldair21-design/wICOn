@@ -7,6 +7,7 @@ import type {
   BatchJobConfig,
   BatchProgressEvent,
   BatchSummary,
+  CalibrationReport,
   ExportFormat,
   ExportOptions,
   ExportResult,
@@ -121,6 +122,11 @@ export const tauriApi = {
   async renderPreview(options: TransformOptions, resolutions: number[]): Promise<RenderPreviewResult> {
     assertTauri();
     return invoke<RenderPreviewResult>('render_preview', { options, resolutions });
+  },
+
+  async autoCalibrateIcon(current: TransformOptions): Promise<CalibrationReport> {
+    assertTauri();
+    return invoke<CalibrationReport>('auto_calibrate_icon', { current });
   },
 
   async exportIcon(options: ExportOptions): Promise<ExportResult> {

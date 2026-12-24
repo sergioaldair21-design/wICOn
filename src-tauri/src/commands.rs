@@ -12,16 +12,16 @@ use crate::file_manager::{
 };
 use crate::ico_generator::validate_ico_bytes;
 use crate::image_processor::{
-    build_preview_bundle, build_source_preview, load_from_bytes, load_from_path,
+    build_preview_bundle, build_source_preview, calibrate_session, load_from_bytes, load_from_path,
     select_icns_entry, ActiveSession,
 };
 use crate::macosicons_integration::{
     download_icon_to_cache, get_capability_status, search_icons,
 };
 use crate::models::{
-    AppSettings, BatchJobConfig, BatchSummary, ExportOptions, ExportResult, HistoryEntry,
-    IcoValidationReport, LoadImageResponse, MacOsIconsCapabilityStatus, MacOsIconsSearchResult,
-    RenderPreviewResult, SourceImageInfo, TransformOptions,
+    AppSettings, BatchJobConfig, BatchSummary, CalibrationReport, ExportOptions, ExportResult,
+    HistoryEntry, IcoValidationReport, LoadImageResponse, MacOsIconsCapabilityStatus,
+    MacOsIconsSearchResult, RenderPreviewResult, SourceImageInfo, TransformOptions,
 };
 use crate::settings_manager::save_settings;
 
@@ -135,6 +135,23 @@ pub async fn render_preview(
             .map_err(|_| AppError::Io("Estado interno bloqueado.".to_string()))?;
         let session = guard.as_ref().ok_or(AppError::NoActiveSession)?;
         build_preview_bundle(session, &options, &resolutions, encode_all_as_png)
+    })
+    .await
+    .map_err(|e| AppError::Io(e.to_string()))?
+}
+
+#[tauri::command]
+pub async fn auto_calibrate_icon(
+    current: TransformOptions,
+    state: State<'_, AppState>,
+) -> Result<CalibrationReport, AppError> {
+    let session_arc = state.session.clone();
+    tokio::task::spawn_blocking(move || {
+        let guard = session_arc
+            .lock()
+            .map_err(|_| AppError::Io("Estado interno bloqueado.".to_string()))?;
+        let session = guard.as_ref().ok_or(AppError::NoActiveSession)?;
+        Ok(calibrate_session(session, &current))
     })
     .await
     .map_err(|e| AppError::Io(e.to_string()))?

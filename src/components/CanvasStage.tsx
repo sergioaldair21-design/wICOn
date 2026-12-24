@@ -1,12 +1,14 @@
 import { useRef, useState, type PointerEvent, type WheelEvent } from 'react';
 import {
   Crosshair,
+  Eye,
   FolderOpen,
   Maximize2,
   Minimize2,
   RotateCcw,
   Sparkles,
   Trash2,
+  Wand2,
 } from 'lucide-react';
 import type { CanvasBackdrop, SourceImageInfo, TransformOptions } from '../types';
 import { formatBytes } from '../utils/format';
@@ -20,6 +22,10 @@ interface CanvasStageProps {
   onResetTransform: () => void;
   onReplaceFile: () => void;
   onClearFile: () => void;
+  onAutoCalibrate: () => void;
+  isCalibrating: boolean;
+  compareRaw: boolean;
+  onToggleCompareRaw: () => void;
   isRendering: boolean;
   renderTimeMs?: number;
 }
@@ -40,6 +46,10 @@ export function CanvasStage({
   onResetTransform,
   onReplaceFile,
   onClearFile,
+  onAutoCalibrate,
+  isCalibrating,
+  compareRaw,
+  onToggleCompareRaw,
   isRendering,
   renderTimeMs,
 }: CanvasStageProps) {
@@ -166,7 +176,7 @@ export function CanvasStage({
             isPanning ? 'cursor-grabbing' : 'cursor-grab'
           }`}
           style={{
-            borderColor: 'var(--border-strong)',
+            borderColor: compareRaw ? 'var(--warning)' : 'var(--border-strong)',
             boxShadow: '0 12px 32px rgba(0, 0, 0, 0.3)',
           }}
           title="Arrastra para mover posición · Usa la rueda del ratón para hacer zoom"
@@ -186,6 +196,18 @@ export function CanvasStage({
               draggable={false}
               className="pointer-events-none h-[256px] w-[256px] select-none object-contain"
             />
+          )}
+
+          {compareRaw && (
+            <div
+              className="pointer-events-none absolute left-2.5 top-2.5 rounded-full px-2.5 py-0.5 text-[10px] font-semibold backdrop-blur-md"
+              style={{
+                backgroundColor: 'rgba(245, 158, 11, 0.85)',
+                color: '#0f172a',
+              }}
+            >
+              Sin mejoras (antes)
+            </div>
           )}
 
           {isRendering && (
@@ -209,7 +231,7 @@ export function CanvasStage({
               color: '#e2e8f0',
             }}
           >
-            256×256 · X:{transform.offsetX}% Y:{transform.offsetY}% · {Math.round(transform.zoom * 100)}%
+            512×512 HiDPI · X:{transform.offsetX}% Y:{transform.offsetY}% · {Math.round(transform.zoom * 100)}%
           </div>
         </div>
 
@@ -244,6 +266,33 @@ export function CanvasStage({
           borderColor: 'var(--border-subtle)',
         }}
       >
+        <button
+          type="button"
+          disabled={isCalibrating}
+          onClick={onAutoCalibrate}
+          className="btn-primary flex items-center gap-1.5 px-2.5 py-1 text-[11.5px]"
+        >
+          <Wand2 className="h-3.5 w-3.5" />
+          {isCalibrating ? 'Calibrando…' : 'Autocalibrar'}
+        </button>
+        <button
+          id="btn-compare-raw"
+          type="button"
+          onClick={onToggleCompareRaw}
+          className="btn-secondary flex items-center gap-1.5 px-2.5 py-1 text-[11.5px]"
+          style={
+            compareRaw
+              ? {
+                  backgroundColor: 'var(--warning-soft)',
+                  borderColor: 'var(--warning)',
+                  color: 'var(--warning)',
+                }
+              : undefined
+          }
+        >
+          <Eye className="h-3.5 w-3.5" />
+          {compareRaw ? 'Viendo sin enfoque' : 'Comparar sin enfoque'}
+        </button>
         <button
           type="button"
           onClick={() =>

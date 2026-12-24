@@ -7,6 +7,7 @@ import { ResizeControlsPanel } from '../components/ResizeControlsPanel';
 import { ResolutionSelector } from '../components/ResolutionSelector';
 import { WindowsIconSimulator } from '../components/WindowsIconSimulator';
 import type {
+  CalibrationReport,
   ExportFormat,
   ExportResult,
   IcnsInspectionResult,
@@ -20,6 +21,11 @@ interface ConverterPageProps {
   icnsInspection: IcnsInspectionResult | null;
   sourcePreviewUrl: string | null;
   preview: RenderPreviewResult | null;
+  calibrationReport: CalibrationReport | null;
+  isCalibrating: boolean;
+  compareRaw: boolean;
+  onToggleCompareRaw: () => void;
+  onAutoCalibrate: () => void;
   transform: TransformOptions;
   onChangeTransform: (updater: (prev: TransformOptions) => TransformOptions) => void;
   onResetTransform: () => void;
@@ -46,6 +52,11 @@ export function ConverterPage({
   icnsInspection,
   sourcePreviewUrl,
   preview,
+  calibrationReport,
+  isCalibrating,
+  compareRaw,
+  onToggleCompareRaw,
+  onAutoCalibrate,
   transform,
   onChangeTransform,
   onResetTransform,
@@ -126,6 +137,10 @@ export function ConverterPage({
                 onResetTransform={onResetTransform}
                 onReplaceFile={onPickFile}
                 onClearFile={onClearFile}
+                onAutoCalibrate={onAutoCalibrate}
+                isCalibrating={isCalibrating}
+                compareRaw={compareRaw}
+                onToggleCompareRaw={onToggleCompareRaw}
                 isRendering={isRendering}
                 renderTimeMs={preview?.renderTimeMs}
               />
@@ -155,6 +170,9 @@ export function ConverterPage({
               <ResizeControlsPanel
                 transform={transform}
                 onChange={onChangeTransform}
+                onAutoCalibrate={onAutoCalibrate}
+                isCalibrating={isCalibrating}
+                calibrationReport={calibrationReport}
               />
 
               <ExportPanel

@@ -10,9 +10,10 @@ use crate::error::AppError;
 use crate::icns_reader::{inspect_icns_bytes, DecodedIcnsEntry};
 use crate::ico_generator::generate_ico_bytes;
 use crate::models::{
-    IcnsInspectionResult, RenderPreviewResult, ResolutionPreview, SourceImageInfo, TransformOptions,
+    CalibrationReport, IcnsInspectionResult, RenderPreviewResult, ResolutionPreview,
+    SourceImageInfo, TransformOptions,
 };
-use crate::resize_engine::{render_all_resolutions, render_single_size};
+use crate::resize_engine::{auto_calibrate, render_all_resolutions, render_single_size};
 use crate::svg_processor::{looks_like_svg, rasterize_svg, DEFAULT_SVG_MASTER_SIZE};
 
 /// Loaded image session stored in Tauri managed state.
@@ -235,8 +236,19 @@ pub fn select_icns_entry(session: &mut ActiveSession, index: usize) -> Result<So
     Ok(session.source_info.clone())
 }
 
-/// Builds a live preview bundle containing the 256px canvas, individual PNG
-/// previews for each requested resolution, and the REAL in-memory ICO byte size.
+/// Runs the Rust auto-calibrator against the active session image.
+pub fn calibrate_session(session: &ActiveSession, current: &TransformOptions) -> CalibrationReport {
+    auto_calibrate(
+        &session.active_image,
+        session.source_info.is_vector,
+        session.source_info.is_icns,
+        current,
+    )
+}
+
+/// Builds a live preview bundle containing a HiDPI 512px canvas preview,
+/// individual PNG previews for each requested resolution, and the REAL
+/// in-memory ICO byte size.
 pub fn build_preview_bundle(
     session: &ActiveSession,
     options: &TransformOptions,
@@ -248,7 +260,6 @@ pub fn build_preview_bundle(
     let frames = render_all_resolutions(&session.active_image, resolutions, options)?;
     let ico_bytes = generate_ico_bytes(&frames, encode_all_as_png)?;
 
-    let mut canvas_data_url: Option<String> = None;
     let mut resolution_previews = Vec::with_capacity(frames.len());
     let mut any_alpha = false;
     let mut included_sizes = Vec::with_capacity(frames.len());
@@ -263,9 +274,6 @@ pub fn build_preview_bundle(
         if has_alpha {
             any_alpha = true;
         }
-        if *size == 256 {
-            canvas_data_url = Some(data_url.clone());
-        }
         included_sizes.push(*size);
         resolution_previews.push(ResolutionPreview {
             size: *size,
@@ -275,13 +283,10 @@ pub fn build_preview_bundle(
         });
     }
 
-    let canvas_url = match canvas_data_url {
-        Some(url) => url,
-        None => {
-            let canvas_img = render_single_size(&session.active_image, 256, options)?;
-            rgba_to_data_url(&canvas_img)?
-        }
-    };
+    // Always render the main canvas at 512×512 (2× HiDPI for a 256px viewport) so
+    // Windows 125%/150%/200% display scaling remains razor-sharp.
+    let canvas_img = render_single_size(&session.active_image, 512, options)?;
+    let canvas_url = rgba_to_data_url(&canvas_img)?;
 
     Ok(RenderPreviewResult {
         canvas_data_url: canvas_url,

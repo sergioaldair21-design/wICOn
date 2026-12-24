@@ -27,6 +27,7 @@ export function WindowsIconSimulator({
   const [tab, setTab] = useState<SimulatorTab>('grid');
   const [surface, setSurface] = useState<'dark' | 'light'>('dark');
   const [zoomSmall, setZoomSmall] = useState(false);
+  const [crispPixels, setCrispPixels] = useState(true);
   const [desktopScale, setDesktopScale] = useState<DesktopScale>(48);
   const [wallpaper, setWallpaper] = useState<WallpaperStyle>('dark-bloom');
   const [shortcutName, setShortcutName] = useState(defaultIconName.replace(/\.[^.]+$/, ''));
@@ -94,7 +95,20 @@ export function WindowsIconSimulator({
         </div>
 
         {tab === 'grid' ? (
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setCrispPixels((c) => !c)}
+              className="rounded-md border px-2 py-1 text-[11px] font-medium"
+              style={{
+                backgroundColor: crispPixels ? 'var(--accent-soft)' : 'var(--bg-input)',
+                borderColor: crispPixels ? 'var(--border-accent)' : 'var(--border-subtle)',
+                color: crispPixels ? 'var(--accent)' : 'var(--text-secondary)',
+              }}
+              title="Desactiva el suavizado DPI de WebView2 en capas pequeñas para mostrar cada píxel exacto"
+            >
+              Píxeles nítidos (sin suavizado DPI)
+            </button>
             <button
               type="button"
               onClick={() => setZoomSmall((z) => !z)}
@@ -153,6 +167,7 @@ export function WindowsIconSimulator({
             <div className="flex flex-wrap items-end justify-start gap-3">
               {resolutions.map((res) => {
                 const displaySize = zoomSmall && res.size < 48 ? 64 : res.size;
+                const useCrisp = (crispPixels && res.size <= 48) || (zoomSmall && res.size < 48);
                 return (
                   <div
                     key={res.size}
@@ -177,7 +192,7 @@ export function WindowsIconSimulator({
                         alt={`Capa ICO ${res.size}x${res.size}`}
                         width={displaySize}
                         height={displaySize}
-                        className={zoomSmall && res.size < 48 ? 'pixelated' : ''}
+                        className={useCrisp ? 'pixelated' : ''}
                         style={{ width: displaySize, height: displaySize }}
                       />
                     </div>

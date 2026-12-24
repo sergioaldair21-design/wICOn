@@ -92,11 +92,47 @@ mod tests {
             encode_all_as_png: true,
             overwrite_existing_files: true,
             macosicons_api_key: Some("  ".to_string()),
+            auto_calibrate_on_import: false,
+            default_sharpen: 0.6,
+            default_adaptive_sharpen: true,
+            default_edge_crispness: 0.3,
+            default_linear_light: true,
+            auto_check_updates: false,
+            auto_install_updates: false,
         };
         save_settings_to(&file, &cfg).unwrap();
         let loaded = load_settings_from(&file).unwrap();
         assert_eq!(loaded.theme, ThemeMode::Light);
         assert_eq!(loaded.default_resolutions, vec![256, 16, 48]);
         assert_eq!(loaded.default_algorithm, ResizeAlgorithm::Bicubic);
+        assert!(!loaded.auto_calibrate_on_import);
+        assert!((loaded.default_sharpen - 0.6).abs() < 0.001);
+        assert!(!loaded.auto_check_updates);
+        assert!(!loaded.auto_install_updates);
+    }
+
+    #[test]
+    fn deserializes_legacy_v1_settings_with_sharpness_defaults() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("settings.json");
+        let legacy_json = r#"{
+            "theme": "dark",
+            "defaultOutputDir": null,
+            "defaultResolutions": [16, 32, 48, 256],
+            "defaultAlgorithm": "lanczos",
+            "defaultFitMode": "contain",
+            "encodeAllAsPng": true,
+            "overwriteExistingFiles": false,
+            "macosiconsApiKey": null
+        }"#;
+        fs::write(&file, legacy_json).unwrap();
+        let loaded = load_settings_from(&file).unwrap();
+        assert!(loaded.auto_calibrate_on_import);
+        assert!(loaded.default_adaptive_sharpen);
+        assert!(loaded.default_linear_light);
+        assert!((loaded.default_sharpen - 0.45).abs() < 0.001);
+        assert!((loaded.default_edge_crispness - 0.25).abs() < 0.001);
+        assert!(loaded.auto_check_updates);
+        assert!(!loaded.auto_install_updates);
     }
 }

@@ -36,6 +36,8 @@ interface BatchPageProps {
   onChangePngSize: (size: number) => void;
   overwrite: boolean;
   onChangeOverwrite: (val: boolean) => void;
+  autoCalibrate: boolean;
+  onChangeAutoCalibrate: (val: boolean) => void;
   isRunning: boolean;
   completedCount: number;
   succeededCount: number;
@@ -64,6 +66,8 @@ export function BatchPage({
   onChangePngSize,
   overwrite,
   onChangeOverwrite,
+  autoCalibrate,
+  onChangeAutoCalibrate,
   isRunning,
   completedCount,
   succeededCount,
@@ -157,15 +161,26 @@ export function BatchPage({
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <label className="flex cursor-pointer items-center gap-2 text-[12px]" style={{ color: 'var(--text-secondary)' }}>
-                  <input
-                    type="checkbox"
-                    checked={overwrite}
-                    onChange={(e) => onChangeOverwrite(e.target.checked)}
-                    className="h-4 w-4 accent-blue-500"
-                  />
-                  Sobrescribir archivos existentes en destino
-                </label>
+                <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+                  <label className="flex cursor-pointer items-center gap-2 text-[12px]" style={{ color: 'var(--text-secondary)' }}>
+                    <input
+                      type="checkbox"
+                      checked={autoCalibrate}
+                      onChange={(e) => onChangeAutoCalibrate(e.target.checked)}
+                      className="h-4 w-4 accent-blue-500"
+                    />
+                    Autocalibrar nitidez automáticamente por cada archivo
+                  </label>
+                  <label className="flex cursor-pointer items-center gap-2 text-[12px]" style={{ color: 'var(--text-secondary)' }}>
+                    <input
+                      type="checkbox"
+                      checked={overwrite}
+                      onChange={(e) => onChangeOverwrite(e.target.checked)}
+                      className="h-4 w-4 accent-blue-500"
+                    />
+                    Sobrescribir archivos existentes en destino
+                  </label>
+                </div>
 
                 <div className="flex items-center gap-2">
                   {isRunning ? (

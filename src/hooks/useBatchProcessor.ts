@@ -34,9 +34,14 @@ export function useBatchProcessor({
     ...DEFAULT_TRANSFORM_OPTIONS,
     algorithm: settings.defaultAlgorithm,
     fitMode: settings.defaultFitMode,
+    sharpen: settings.defaultSharpen,
+    adaptiveSharpen: settings.defaultAdaptiveSharpen,
+    edgeCrispness: settings.defaultEdgeCrispness,
+    linearLight: settings.defaultLinearLight,
   });
   const [pngSize, setPngSize] = useState<number>(256);
   const [overwrite, setOverwrite] = useState<boolean>(settings.overwriteExistingFiles);
+  const [autoCalibrate, setAutoCalibrate] = useState<boolean>(true);
 
   const [isRunning, setIsRunning] = useState(false);
   const [completedCount, setCompletedCount] = useState(0);
@@ -191,6 +196,7 @@ export function useBatchProcessor({
         transform,
         pngSize: exportFormat === 'ico' ? null : pngSize,
         overwrite,
+        autoCalibrate,
       });
       setSummary(result);
       setCompletedCount(result.total);
@@ -210,6 +216,7 @@ export function useBatchProcessor({
     transform,
     pngSize,
     overwrite,
+    autoCalibrate,
     onComplete,
     onError,
   ]);
@@ -236,6 +243,8 @@ export function useBatchProcessor({
     setPngSize,
     overwrite,
     setOverwrite,
+    autoCalibrate,
+    setAutoCalibrate,
     isRunning,
     completedCount,
     succeededCount,

@@ -4,6 +4,7 @@ import {
   DEFAULT_TRANSFORM_OPTIONS,
   STANDARD_RESOLUTIONS,
   type AppSettings,
+  type CalibrationReport,
   type ExportFormat,
   type ExportResult,
   type IcnsInspectionResult,
@@ -21,6 +22,18 @@ export interface UseIconWorkspaceOptions {
   onInfo?: (title: string, detail?: string) => void;
 }
 
+function buildDefaultTransform(settings: AppSettings): TransformOptions {
+  return {
+    ...DEFAULT_TRANSFORM_OPTIONS,
+    algorithm: settings.defaultAlgorithm,
+    fitMode: settings.defaultFitMode,
+    sharpen: settings.defaultSharpen,
+    adaptiveSharpen: settings.defaultAdaptiveSharpen,
+    edgeCrispness: settings.defaultEdgeCrispness,
+    linearLight: settings.defaultLinearLight,
+  };
+}
+
 export function useIconWorkspace({
   settings,
   onExportSuccess,
@@ -31,12 +44,13 @@ export function useIconWorkspace({
   const [icnsInspection, setIcnsInspection] = useState<IcnsInspectionResult | null>(null);
   const [sourcePreviewUrl, setSourcePreviewUrl] = useState<string | null>(null);
   const [preview, setPreview] = useState<RenderPreviewResult | null>(null);
+  const [calibrationReport, setCalibrationReport] = useState<CalibrationReport | null>(null);
+  const [isCalibrating, setIsCalibrating] = useState(false);
+  const [compareRaw, setCompareRaw] = useState(false);
 
-  const [transform, setTransform] = useState<TransformOptions>({
-    ...DEFAULT_TRANSFORM_OPTIONS,
-    algorithm: settings.defaultAlgorithm,
-    fitMode: settings.defaultFitMode,
-  });
+  const [transform, setTransform] = useState<TransformOptions>(() =>
+    buildDefaultTransform(settings),
+  );
   const [selectedResolutions, setSelectedResolutions] = useState<number[]>(
     settings.defaultResolutions.length > 0
       ? settings.defaultResolutions
@@ -51,7 +65,42 @@ export function useIconWorkspace({
   const [lastExport, setLastExport] = useState<ExportResult | null>(null);
 
   const renderSeqRef = useRef(0);
+  const calibrateSeqRef = useRef(0);
   const debounceRef = useRef<number | null>(null);
+  const transformRef = useRef(transform);
+  transformRef.current = transform;
+
+  const runAutoCalibrate = useCallback(
+    async (baseTransform?: TransformOptions, silent = false): Promise<CalibrationReport | null> => {
+      const seq = ++calibrateSeqRef.current;
+      setIsCalibrating(true);
+      try {
+        const input = baseTransform ?? transformRef.current;
+        const report = await tauriApi.autoCalibrateIcon(input);
+        if (seq !== calibrateSeqRef.current) return null;
+        setCalibrationReport(report);
+        setTransform(report.recommendedOptions);
+        setCompareRaw(false);
+        if (!silent) {
+          onInfo?.(
+            `Autocalibrado: ${report.profileName}`,
+            `Nitidez (32 px): ${report.baselineSharpnessScore} → ${report.calibratedSharpnessScore}`,
+          );
+        }
+        return report;
+      } catch (err) {
+        if (!silent && seq === calibrateSeqRef.current) {
+          onError?.('Error en autocalibrador', extractErrorMessage(err));
+        }
+        return null;
+      } finally {
+        if (seq === calibrateSeqRef.current) {
+          setIsCalibrating(false);
+        }
+      }
+    },
+    [onError, onInfo],
+  );
 
   const applyLoadedResponse = useCallback(
     (response: LoadImageResponse) => {
@@ -59,13 +108,16 @@ export function useIconWorkspace({
       setIcnsInspection(response.icnsInspection);
       setSourcePreviewUrl(response.sourcePreviewDataUrl);
       setLastExport(null);
-      setTransform((prev) => ({
-        ...prev,
+      setCompareRaw(false);
+      setCalibrationReport(null);
+      const resetBase: TransformOptions = {
+        ...transformRef.current,
         offsetX: 0,
         offsetY: 0,
         scale: 1.0,
         zoom: 1.0,
-      }));
+      };
+      setTransform(resetBase);
       if (response.icnsInspection && response.icnsInspection.entries.length > 0) {
         const best = response.icnsInspection.entries[response.icnsInspection.recommendedIndex];
         onInfo?.(
@@ -73,11 +125,14 @@ export function useIconWorkspace({
           `Se seleccionó automáticamente la mejor fuente: ${best.width}×${best.height} (${best.osType}).`,
         );
       }
+      if (settings.autoCalibrateOnImport) {
+        void runAutoCalibrate(resetBase, true);
+      }
     },
-    [onInfo],
+    [onInfo, settings.autoCalibrateOnImport, runAutoCalibrate],
   );
 
-  // Trigger debounced Rust preview rendering whenever source, transform, or resolutions change.
+  // Trigger debounced Rust preview rendering whenever source, transform, compare mode, or resolutions change.
   useEffect(() => {
     if (!sourceInfo || selectedResolutions.length === 0) {
       if (!sourceInfo) setPreview(null);
@@ -88,11 +143,20 @@ export function useIconWorkspace({
       window.clearTimeout(debounceRef.current);
     }
 
+    const effectiveTransform: TransformOptions = compareRaw
+      ? {
+          ...transform,
+          sharpen: 0,
+          edgeCrispness: 0,
+          linearLight: false,
+        }
+      : transform;
+
     const seq = ++renderSeqRef.current;
     debounceRef.current = window.setTimeout(async () => {
       setIsRendering(true);
       try {
-        const rendered = await tauriApi.renderPreview(transform, selectedResolutions);
+        const rendered = await tauriApi.renderPreview(effectiveTransform, selectedResolutions);
         if (seq === renderSeqRef.current) {
           setPreview(rendered);
         }
@@ -112,7 +176,7 @@ export function useIconWorkspace({
         window.clearTimeout(debounceRef.current);
       }
     };
-  }, [sourceInfo, transform, selectedResolutions, settings.encodeAllAsPng, onError]);
+  }, [sourceInfo, transform, compareRaw, selectedResolutions, settings.encodeAllAsPng, onError]);
 
   const loadFromPath = useCallback(
     async (path: string): Promise<boolean> => {
@@ -168,13 +232,18 @@ export function useIconWorkspace({
         setSourceInfo(updatedInfo);
         setSourcePreviewUrl(previewUrl);
         setLastExport(null);
+        setCalibrationReport(null);
+        setCompareRaw(false);
+        if (settings.autoCalibrateOnImport) {
+          void runAutoCalibrate(transformRef.current, true);
+        }
       } catch (err) {
         onError?.('Error seleccionando capa ICNS', extractErrorMessage(err));
       } finally {
         setIsLoadingSource(false);
       }
     },
-    [sourceInfo?.isIcns, onError],
+    [sourceInfo?.isIcns, settings.autoCalibrateOnImport, runAutoCalibrate, onError],
   );
 
   const clearSource = useCallback(async () => {
@@ -188,15 +257,15 @@ export function useIconWorkspace({
     setSourcePreviewUrl(null);
     setPreview(null);
     setLastExport(null);
+    setCalibrationReport(null);
+    setCompareRaw(false);
   }, []);
 
   const resetTransform = useCallback(() => {
-    setTransform({
-      ...DEFAULT_TRANSFORM_OPTIONS,
-      algorithm: settings.defaultAlgorithm,
-      fitMode: settings.defaultFitMode,
-    });
-  }, [settings.defaultAlgorithm, settings.defaultFitMode]);
+    setCompareRaw(false);
+    setCalibrationReport(null);
+    setTransform(buildDefaultTransform(settings));
+  }, [settings]);
 
   const toggleResolution = useCallback((size: number) => {
     setSelectedResolutions((prev) => {
@@ -260,6 +329,10 @@ export function useIconWorkspace({
     icnsInspection,
     sourcePreviewUrl,
     preview,
+    calibrationReport,
+    isCalibrating,
+    compareRaw,
+    setCompareRaw,
     transform,
     setTransform,
     selectedResolutions,
@@ -278,6 +351,7 @@ export function useIconWorkspace({
     loadFromBytes,
     applyLoadedResponse,
     selectIcnsEntry,
+    runAutoCalibrate,
     clearSource,
     resetTransform,
     exportCurrent,

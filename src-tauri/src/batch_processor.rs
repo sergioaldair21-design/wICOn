@@ -15,6 +15,7 @@ use crate::models::{
     BatchItemResult, BatchItemStatus, BatchJobConfig, BatchProgressEvent, BatchSummary,
     ExportOptions,
 };
+use crate::resize_engine::auto_calibrate;
 
 /// Executes a parallel batch conversion using Rayon while emitting live
 /// per-file progress events and respecting cancellation without blocking the UI.
@@ -98,11 +99,22 @@ where
                     config.export_format,
                     config.overwrite,
                 );
+                let effective_transform = if config.auto_calibrate {
+                    auto_calibrate(
+                        &session.active_image,
+                        session.source_info.is_vector,
+                        session.source_info.is_icns,
+                        &config.transform,
+                    )
+                    .recommended_options
+                } else {
+                    config.transform.clone()
+                };
                 let export_opts = ExportOptions {
                     format: config.export_format,
                     output_path: target_path.to_string_lossy().to_string(),
                     resolutions: config.resolutions.clone(),
-                    transform: config.transform.clone(),
+                    transform: effective_transform,
                     png_size: config.png_size,
                 };
                 let exported = export_single(
@@ -212,6 +224,7 @@ mod tests {
                 transform: TransformOptions::default(),
                 png_size: None,
                 overwrite: true,
+                auto_calibrate: true,
             },
             true,
             Arc::new(AtomicBool::new(false)),

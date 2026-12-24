@@ -19,6 +19,8 @@ interface SidebarProps {
   historyCount: number;
   batchCount: number;
   hasActiveIcon: boolean;
+  appVersion: string;
+  hasAvailableUpdate: boolean;
 }
 
 const NAV_ITEMS: Array<{
@@ -42,6 +44,8 @@ export function Sidebar({
   historyCount,
   batchCount,
   hasActiveIcon,
+  appVersion,
+  hasAvailableUpdate,
 }: SidebarProps) {
   return (
     <aside
@@ -72,7 +76,7 @@ export function Sidebar({
             Windows Icon Studio
           </div>
           <div className="truncate text-[11px]" style={{ color: 'var(--text-muted)' }}>
-            Motor Rust · v1.0.0
+            Motor Rust · v{appVersion}
           </div>
         </div>
       </div>
@@ -133,6 +137,13 @@ export function Sidebar({
                 >
                   {historyCount}
                 </span>
+              )}
+              {item.id === 'settings' && hasAvailableUpdate && (
+                <span
+                  className="h-2 w-2 rounded-full"
+                  style={{ backgroundColor: 'var(--accent)' }}
+                  title="Nueva actualización disponible"
+                />
               )}
             </button>
           );

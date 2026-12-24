@@ -23,6 +23,13 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_process::init())
+        .setup(|app| {
+            #[cfg(desktop)]
+            app.handle()
+                .plugin(tauri_plugin_updater::Builder::new().build())?;
+            Ok(())
+        })
         .manage(app_state)
         .invoke_handler(tauri::generate_handler![
             commands::load_image_from_path,
@@ -30,6 +37,7 @@ pub fn run() {
             commands::select_icns_source,
             commands::clear_active_image,
             commands::render_preview,
+            commands::auto_calibrate_icon,
             commands::export_icon,
             commands::validate_ico_file,
             commands::scan_folder_images,

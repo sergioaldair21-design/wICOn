@@ -1,15 +1,21 @@
 import { useEffect, useState } from 'react';
 import {
+  AlertCircle,
+  ArrowDownToLine,
   CheckCircle2,
   ExternalLink,
   FolderOutput,
   Globe,
   KeyRound,
+  Loader2,
+  RefreshCw,
   Save,
   ShieldCheck,
 } from 'lucide-react';
 import { ResolutionSelector } from '../components/ResolutionSelector';
+import type { UseUpdaterReturn } from '../hooks/useUpdater';
 import { tauriApi } from '../services/tauriApi';
+import { GITHUB_RELEASES_URL } from '../services/updaterApi';
 import type {
   AppSettings,
   FitMode,
@@ -17,14 +23,16 @@ import type {
   ResizeAlgorithm,
   ThemeMode,
 } from '../types';
+import { formatBytes } from '../utils/format';
 
 interface SettingsPageProps {
   settings: AppSettings;
+  updater: UseUpdaterReturn;
   onSaveSettings: (next: AppSettings) => Promise<void>;
   onError: (title: string, detail: string) => void;
 }
 
-export function SettingsPage({ settings, onSaveSettings, onError }: SettingsPageProps) {
+export function SettingsPage({ settings, updater, onSaveSettings, onError }: SettingsPageProps) {
   const [draft, setDraft] = useState<AppSettings>(settings);
   const [savedNotice, setSavedNotice] = useState(false);
   const [apiStatus, setApiStatus] = useState<MacOsIconsCapabilityStatus | null>(null);
@@ -103,6 +111,232 @@ export function SettingsPage({ settings, onSaveSettings, onError }: SettingsPage
                   </button>
                 );
               })}
+            </div>
+          </section>
+
+          {/* Automatic Updates */}
+          <section id="settings-updates-section" className="studio-card space-y-4 p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <RefreshCw className="h-4 w-4" style={{ color: 'var(--accent)' }} />
+                <h2 className="text-[14px] font-semibold">Actualizaciones automáticas</h2>
+              </div>
+              <span
+                className="font-mono-num rounded-md border px-2 py-0.5 text-[11px] font-medium"
+                style={{
+                  backgroundColor: 'var(--bg-input)',
+                  borderColor: 'var(--border-subtle)',
+                  color: 'var(--text-secondary)',
+                }}
+              >
+                Versión actual: v{updater.appVersion}
+              </span>
+            </div>
+
+            <div
+              className="rounded-lg border p-3.5 text-[12px]"
+              style={{
+                backgroundColor:
+                  updater.status === 'available' ||
+                  updater.status === 'downloading' ||
+                  updater.status === 'installing'
+                    ? 'var(--accent-soft)'
+                    : 'var(--bg-input)',
+                borderColor:
+                  updater.status === 'available' ||
+                  updater.status === 'downloading' ||
+                  updater.status === 'installing'
+                    ? 'var(--border-accent)'
+                    : 'var(--border-subtle)',
+              }}
+            >
+              {updater.status === 'idle' && (
+                <div style={{ color: 'var(--text-secondary)' }}>
+                  Las actualizaciones se verifican mediante firma criptográfica Ed25519 desde GitHub Releases. Si no tienes conexión, la aplicación sigue funcionando al 100 %.
+                </div>
+              )}
+
+              {updater.status === 'unsupported' && (
+                <div style={{ color: 'var(--text-secondary)' }}>
+                  Vista previa en navegador: la comprobación e instalación automática solo se ejecuta en la aplicación instalada para Windows.
+                </div>
+              )}
+
+              {updater.status === 'checking' && (
+                <div className="flex items-center gap-2 font-medium" style={{ color: 'var(--accent)' }}>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Comprobando nuevas versiones en GitHub Releases…
+                </div>
+              )}
+
+              {updater.status === 'upToDate' && (
+                <div className="flex items-center gap-2 font-medium" style={{ color: 'var(--success)' }}>
+                  <CheckCircle2 className="h-4 w-4" />
+                  Estudio actualizado (v{updater.appVersion}). No hay versiones más recientes.
+                </div>
+              )}
+
+              {updater.status === 'available' && updater.availableUpdate && (
+                <div className="space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 font-semibold" style={{ color: 'var(--text-primary)' }}>
+                      <ArrowDownToLine className="h-4 w-4" style={{ color: 'var(--accent)' }} />
+                      Nueva versión disponible: v{updater.availableUpdate.version}
+                    </div>
+                    <button
+                      id="btn-settings-install-update"
+                      type="button"
+                      onClick={() => void updater.downloadAndInstall()}
+                      className="btn-primary flex items-center gap-1.5 px-3 py-1.5 text-[12px]"
+                    >
+                      <ArrowDownToLine className="h-3.5 w-3.5" />
+                      Descargar e instalar ahora
+                    </button>
+                  </div>
+                  {updater.availableUpdate.body && (
+                    <p
+                      className="whitespace-pre-line text-[11.5px]"
+                      style={{ color: 'var(--text-secondary)' }}
+                    >
+                      {updater.availableUpdate.body}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {updater.status === 'downloading' && updater.availableUpdate && (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between font-medium" style={{ color: 'var(--text-primary)' }}>
+                    <span className="flex items-center gap-2">
+                      <Loader2 className="h-4 w-4 animate-spin" style={{ color: 'var(--accent)' }} />
+                      Descargando v{updater.availableUpdate.version}…
+                    </span>
+                    <span className="font-mono-num text-[11.5px]" style={{ color: 'var(--text-secondary)' }}>
+                      {updater.progressPct !== null ? `${updater.progressPct}% · ` : ''}
+                      {formatBytes(updater.downloadedBytes)}
+                      {updater.totalBytes ? ` / ${formatBytes(updater.totalBytes)}` : ''}
+                    </span>
+                  </div>
+                  <div
+                    className="h-2 w-full overflow-hidden rounded-full"
+                    style={{ backgroundColor: 'var(--bg-surface)' }}
+                  >
+                    <div
+                      className="h-full rounded-full transition-all duration-150"
+                      style={{
+                        width: `${updater.progressPct ?? 35}%`,
+                        backgroundColor: 'var(--accent)',
+                      }}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {updater.status === 'installing' && updater.availableUpdate && (
+                <div className="flex items-center gap-2 font-medium" style={{ color: 'var(--accent)' }}>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Instalando v{updater.availableUpdate.version}… La aplicación se reiniciará automáticamente.
+                </div>
+              )}
+
+              {updater.status === 'error' && (
+                <div className="flex items-start gap-2" style={{ color: '#f87171' }}>
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <span>{updater.errorMessage ?? 'No se pudo comprobar si hay actualizaciones.'}</span>
+                </div>
+              )}
+
+              {updater.lastCheckedAt && updater.status !== 'checking' && (
+                <div className="mt-2 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                  Última comprobación:{' '}
+                  {new Date(updater.lastCheckedAt).toLocaleString('es-ES', {
+                    dateStyle: 'short',
+                    timeStyle: 'short',
+                  })}
+                </div>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                id="btn-check-updates"
+                type="button"
+                disabled={
+                  updater.status === 'checking' ||
+                  updater.status === 'downloading' ||
+                  updater.status === 'installing'
+                }
+                onClick={() => void updater.checkForUpdates(true)}
+                className="btn-secondary flex items-center gap-2 px-3.5 py-2 text-[12.5px] disabled:opacity-60"
+              >
+                {updater.status === 'checking' ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <RefreshCw className="h-3.5 w-3.5" />
+                )}
+                Buscar actualizaciones ahora
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void tauriApi.openExternalUrl(GITHUB_RELEASES_URL)}
+                className="inline-flex items-center gap-1.5 px-2 py-2 text-[12px] hover:underline"
+                style={{ color: 'var(--accent)' }}
+              >
+                Ver versiones en GitHub
+                <ExternalLink className="h-3.5 w-3.5" />
+              </button>
+            </div>
+
+            <div className="space-y-2.5 pt-1">
+              <label
+                className="flex cursor-pointer items-start justify-between gap-3 rounded-lg border p-3"
+                style={{ backgroundColor: 'var(--bg-input)', borderColor: 'var(--border-subtle)' }}
+              >
+                <div>
+                  <div className="text-[12.5px] font-medium">
+                    Buscar actualizaciones automáticamente al iniciar
+                  </div>
+                  <div className="text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
+                    Realiza una comprobación silenciosa pocos segundos después de abrir la aplicación sin bloquear tu trabajo.
+                  </div>
+                </div>
+                <input
+                  id="chk-auto-check-updates"
+                  type="checkbox"
+                  checked={draft.autoCheckUpdates}
+                  onChange={(e) =>
+                    setDraft((prev) => ({ ...prev, autoCheckUpdates: e.target.checked }))
+                  }
+                  className="mt-1 h-4 w-4 accent-blue-500"
+                />
+              </label>
+
+              <label
+                className={`flex items-start justify-between gap-3 rounded-lg border p-3 transition-opacity ${
+                  draft.autoCheckUpdates ? 'cursor-pointer' : 'cursor-not-allowed opacity-55'
+                }`}
+                style={{ backgroundColor: 'var(--bg-input)', borderColor: 'var(--border-subtle)' }}
+              >
+                <div>
+                  <div className="text-[12.5px] font-medium">
+                    Descargar e instalar automáticamente al iniciar
+                  </div>
+                  <div className="text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
+                    Solo se activa cuando no hay ningún icono abierto ni una conversión por lotes en curso.
+                  </div>
+                </div>
+                <input
+                  id="chk-auto-install-updates"
+                  type="checkbox"
+                  disabled={!draft.autoCheckUpdates}
+                  checked={draft.autoInstallUpdates}
+                  onChange={(e) =>
+                    setDraft((prev) => ({ ...prev, autoInstallUpdates: e.target.checked }))
+                  }
+                  className="mt-1 h-4 w-4 accent-blue-500 disabled:cursor-not-allowed"
+                />
+              </label>
             </div>
           </section>
 
@@ -221,6 +455,112 @@ export function SettingsPage({ settings, onSaveSettings, onError }: SettingsPage
                 className="mt-1 h-4 w-4 accent-blue-500"
               />
             </label>
+
+            <div className="space-y-3 border-t pt-4" style={{ borderColor: 'var(--border-subtle)' }}>
+              <h3 className="text-[13px] font-semibold">Nitidez y autocalibración</h3>
+
+              <label
+                className="flex cursor-pointer items-start justify-between gap-3 rounded-lg border p-3"
+                style={{ backgroundColor: 'var(--bg-input)', borderColor: 'var(--border-subtle)' }}
+              >
+                <div>
+                  <div className="text-[12.5px] font-medium">
+                    Autocalibrar automáticamente al importar una imagen
+                  </div>
+                  <div className="text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
+                    Analiza cada imagen o archivo ICNS y ajusta enfoque, firmeza de bordes, luz lineal y recorte óptico.
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={draft.autoCalibrateOnImport}
+                  onChange={(e) =>
+                    setDraft((prev) => ({ ...prev, autoCalibrateOnImport: e.target.checked }))
+                  }
+                  className="mt-1 h-4 w-4 accent-blue-500"
+                />
+              </label>
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-[12px]">
+                    <span style={{ color: 'var(--text-secondary)' }}>Enfoque predeterminado</span>
+                    <span className="font-mono-num font-medium">
+                      {Math.round(draft.defaultSharpen * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    className="studio-slider"
+                    min={0}
+                    max={1}
+                    step={0.01}
+                    value={draft.defaultSharpen}
+                    onChange={(e) =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        defaultSharpen: parseFloat(e.target.value),
+                      }))
+                    }
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-[12px]">
+                    <span style={{ color: 'var(--text-secondary)' }}>Firmeza de bordes predeterminada</span>
+                    <span className="font-mono-num font-medium">
+                      {Math.round(draft.defaultEdgeCrispness * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    className="studio-slider"
+                    min={0}
+                    max={1}
+                    step={0.01}
+                    value={draft.defaultEdgeCrispness}
+                    onChange={(e) =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        defaultEdgeCrispness: parseFloat(e.target.value),
+                      }))
+                    }
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <label
+                  className="flex cursor-pointer items-center justify-between gap-2 rounded-lg border px-3 py-2 text-[12px]"
+                  style={{ backgroundColor: 'var(--bg-input)', borderColor: 'var(--border-subtle)' }}
+                >
+                  <span>Enfoque adaptativo (16–48 px)</span>
+                  <input
+                    type="checkbox"
+                    checked={draft.defaultAdaptiveSharpen}
+                    onChange={(e) =>
+                      setDraft((prev) => ({ ...prev, defaultAdaptiveSharpen: e.target.checked }))
+                    }
+                    className="h-4 w-4 accent-blue-500"
+                  />
+                </label>
+
+                <label
+                  className="flex cursor-pointer items-center justify-between gap-2 rounded-lg border px-3 py-2 text-[12px]"
+                  style={{ backgroundColor: 'var(--bg-input)', borderColor: 'var(--border-subtle)' }}
+                >
+                  <span>Luz lineal progresiva</span>
+                  <input
+                    type="checkbox"
+                    checked={draft.defaultLinearLight}
+                    onChange={(e) =>
+                      setDraft((prev) => ({ ...prev, defaultLinearLight: e.target.checked }))
+                    }
+                    className="h-4 w-4 accent-blue-500"
+                  />
+                </label>
+              </div>
+            </div>
           </section>
 
           <ResolutionSelector

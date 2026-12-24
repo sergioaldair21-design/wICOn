@@ -13,6 +13,9 @@ interface AppLayoutProps {
   batchCount: number;
   hasActiveIcon: boolean;
   isDraggingFiles: boolean;
+  appVersion: string;
+  hasAvailableUpdate: boolean;
+  topBanner?: ReactNode;
   children: ReactNode;
 }
 
@@ -26,6 +29,9 @@ export function AppLayout({
   batchCount,
   hasActiveIcon,
   isDraggingFiles,
+  appVersion,
+  hasAvailableUpdate,
+  topBanner,
   children,
 }: AppLayoutProps) {
   return (
@@ -42,9 +48,12 @@ export function AppLayout({
         historyCount={historyCount}
         batchCount={batchCount}
         hasActiveIcon={hasActiveIcon}
+        appVersion={appVersion}
+        hasAvailableUpdate={hasAvailableUpdate}
       />
 
       <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
+        {topBanner}
         {children}
       </main>
 

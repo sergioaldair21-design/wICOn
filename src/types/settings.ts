@@ -26,6 +26,13 @@ export interface AppSettings {
   encodeAllAsPng: boolean;
   overwriteExistingFiles: boolean;
   macosiconsApiKey: string | null;
+  autoCalibrateOnImport: boolean;
+  defaultSharpen: number;
+  defaultAdaptiveSharpen: boolean;
+  defaultEdgeCrispness: number;
+  defaultLinearLight: boolean;
+  autoCheckUpdates: boolean;
+  autoInstallUpdates: boolean;
 }
 
 export const DEFAULT_APP_SETTINGS: AppSettings = {
@@ -37,6 +44,13 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   encodeAllAsPng: true,
   overwriteExistingFiles: false,
   macosiconsApiKey: null,
+  autoCalibrateOnImport: true,
+  defaultSharpen: 0.45,
+  defaultAdaptiveSharpen: true,
+  defaultEdgeCrispness: 0.25,
+  defaultLinearLight: true,
+  autoCheckUpdates: true,
+  autoInstallUpdates: false,
 };
 
 export interface ToastMessage {
