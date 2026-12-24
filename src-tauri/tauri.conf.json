@@ -1,0 +1,61 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Windows Icon Studio",
+  "version": "1.0.0",
+  "identifier": "com.windowsiconstudio.app",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "withGlobalTauri": false,
+    "windows": [
+      {
+        "title": "Windows Icon Studio",
+        "width": 1360,
+        "height": 860,
+        "minWidth": 1080,
+        "minHeight": 700,
+        "center": true,
+        "resizable": true,
+        "dragDropEnabled": true,
+        "backgroundColor": "#0b0d11"
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' data: blob: https://*.macosicons.com https://parsefiles.back4app.com; style-src 'self' 'unsafe-inline'; connect-src 'self' https://api.macosicons.com ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "category": "GraphicsAndDesign",
+    "shortDescription": "Conversor profesional de iconos ICNS/SVG/PNG a ICO multirresolución",
+    "longDescription": "Windows Icon Studio es una aplicación de escritorio para convertir y optimizar iconos de macOS (ICNS), SVG, PNG, WEBP, JPG, BMP y TIFF en archivos ICO multirresolución de alta calidad para Windows 10 y Windows 11.",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "windows": {
+      "certificateThumbprint": null,
+      "digestAlgorithm": "sha256",
+      "timestampUrl": "",
+      "webviewInstallMode": {
+        "type": "embedBootstrapper"
+      },
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": ["Spanish", "English"],
+        "displayLanguageSelector": false
+      },
+      "wix": {
+        "language": ["es-ES", "en-US"]
+      }
+    }
+  }
+}

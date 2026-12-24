@@ -1,0 +1,52 @@
+name: Compilar instaladores de Windows
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Clonar repositorio
+        uses: actions/checkout@v4
+
+      - name: Instalar Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Instalar Rust estable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Caché de Cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - name: Instalar dependencias de frontend
+        run: npm ci
+
+      - name: Ejecutar pruebas de Rust
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+
+      - name: Compilar frontend y generar instaladores NSIS + WiX MSI
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          args: --target x86_64-pc-windows-msvc --bundles nsis,msi
+          tagName: v__VERSION__
+          releaseName: Windows Icon Studio v__VERSION__
+          releaseBody: Instaladores nativos para Windows 10 y Windows 11 (NSIS .exe y WiX .msi).
+          releaseDraft: true
+          prerelease: false

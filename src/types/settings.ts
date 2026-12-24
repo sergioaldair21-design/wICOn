@@ -1,0 +1,47 @@
+import type { ExportFormat, FitMode, ResizeAlgorithm } from './icon';
+
+export type ThemeMode = 'dark' | 'light';
+
+export type NavPage = 'home' | 'converter' | 'batch' | 'history' | 'settings';
+
+export interface HistoryEntry {
+  id: string;
+  timestamp: string;
+  sourceName: string;
+  sourcePath: string | null;
+  outputPath: string;
+  format: ExportFormat;
+  resolutions: number[];
+  fileSizeBytes: number;
+  hasTransparency: boolean;
+  algorithm: ResizeAlgorithm;
+}
+
+export interface AppSettings {
+  theme: ThemeMode;
+  defaultOutputDir: string | null;
+  defaultResolutions: number[];
+  defaultAlgorithm: ResizeAlgorithm;
+  defaultFitMode: FitMode;
+  encodeAllAsPng: boolean;
+  overwriteExistingFiles: boolean;
+  macosiconsApiKey: string | null;
+}
+
+export const DEFAULT_APP_SETTINGS: AppSettings = {
+  theme: 'dark',
+  defaultOutputDir: null,
+  defaultResolutions: [16, 24, 32, 48, 64, 128, 256],
+  defaultAlgorithm: 'lanczos',
+  defaultFitMode: 'contain',
+  encodeAllAsPng: true,
+  overwriteExistingFiles: false,
+  macosiconsApiKey: null,
+};
+
+export interface ToastMessage {
+  id: string;
+  kind: 'success' | 'error' | 'info' | 'warning';
+  title: string;
+  description?: string;
+}

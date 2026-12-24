@@ -1,0 +1,44 @@
+[package]
+name = "windows-icon-studio"
+version = "1.0.0"
+description = "Aplicación profesional de conversión y optimización de iconos para Windows"
+authors = ["Windows Icon Studio"]
+edition = "2021"
+rust-version = "1.92"
+
+[lib]
+name = "windows_icon_studio_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[[bin]]
+name = "windows-icon-studio"
+path = "src/main.rs"
+
+[[bin]]
+name = "gen_app_icons"
+path = "src/bin/gen_app_icons.rs"
+
+[build-dependencies]
+tauri-build = { version = "2.8", features = [] }
+
+[dependencies]
+tauri = { version = "2.13", features = [] }
+tauri-plugin-dialog = "2.9"
+tauri-plugin-opener = "2.7"
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "webp", "bmp", "tiff", "ico", "gif", "rayon"] }
+icns = "0.5.0"
+ico = "0.6.0"
+resvg = "0.51.0"
+rayon = "1.12"
+tokio = { version = "1.55", features = ["rt-multi-thread", "macros", "sync", "fs", "time"] }
+reqwest = { version = "0.12", default-features = false, features = ["default-tls", "json", "charset", "http2", "system-proxy"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+base64 = "0.22"
+chrono = { version = "0.4", features = ["serde"] }
+dirs = "6"
+uuid = { version = "1", features = ["v4"] }
+
+[dev-dependencies]
+tempfile = "3"

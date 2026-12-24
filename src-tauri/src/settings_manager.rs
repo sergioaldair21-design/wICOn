@@ -1,0 +1,102 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use crate::error::AppError;
+use crate::file_manager::write_bytes_safely;
+use crate::models::{AppSettings, STANDARD_RESOLUTIONS};
+
+const APP_DIR_NAME: &str = "WindowsIconStudio";
+const SETTINGS_FILE_NAME: &str = "settings.json";
+
+fn settings_file_path() -> PathBuf {
+    dirs::config_dir()
+        .or_else(dirs::data_local_dir)
+        .unwrap_or_else(std::env::temp_dir)
+        .join(APP_DIR_NAME)
+        .join(SETTINGS_FILE_NAME)
+}
+
+pub fn load_settings() -> AppSettings {
+    load_settings_from(&settings_file_path()).unwrap_or_default()
+}
+
+pub fn load_settings_from(path: &Path) -> Result<AppSettings, AppError> {
+    if !path.exists() {
+        return Ok(AppSettings::default());
+    }
+    let content = fs::read_to_string(path)
+        .map_err(|err| AppError::Settings(format!("No se pudo leer settings.json: {err}")))?;
+    let mut settings: AppSettings = serde_json::from_str(&content)
+        .map_err(|err| AppError::Settings(format!("Configuración inválida: {err}")))?;
+
+    // Ensure at least one valid standard resolution is always present.
+    settings
+        .default_resolutions
+        .retain(|r| STANDARD_RESOLUTIONS.contains(r));
+    if settings.default_resolutions.is_empty() {
+        settings.default_resolutions = STANDARD_RESOLUTIONS.to_vec();
+    }
+    Ok(settings)
+}
+
+pub fn save_settings(settings: &AppSettings) -> Result<AppSettings, AppError> {
+    let mut normalized = settings.clone();
+    normalized
+        .default_resolutions
+        .retain(|r| STANDARD_RESOLUTIONS.contains(r));
+    normalized.default_resolutions.sort_unstable();
+    normalized.default_resolutions.dedup();
+    if normalized.default_resolutions.is_empty() {
+        normalized.default_resolutions = STANDARD_RESOLUTIONS.to_vec();
+    }
+    if let Some(ref key) = normalized.macosicons_api_key {
+        let trimmed = key.trim();
+        normalized.macosicons_api_key = if trimmed.is_empty() {
+            None
+        } else {
+            Some(trimmed.to_string())
+        };
+    }
+
+    save_settings_to(&settings_file_path(), &normalized)?;
+    Ok(normalized)
+}
+
+pub fn save_settings_to(path: &Path, settings: &AppSettings) -> Result<(), AppError> {
+    if let Some(parent) = path.parent() {
+        if !parent.exists() {
+            fs::create_dir_all(parent)?;
+        }
+    }
+    let json = serde_json::to_string_pretty(settings)
+        .map_err(|err| AppError::Settings(format!("Error serializando configuración: {err}")))?;
+    write_bytes_safely(path, json.as_bytes())?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::models::{FitMode, ResizeAlgorithm, ThemeMode};
+
+    #[test]
+    fn roundtrips_settings_with_sanitized_resolutions() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("settings.json");
+        let cfg = AppSettings {
+            theme: ThemeMode::Light,
+            default_output_dir: Some("/tmp/out".to_string()),
+            default_resolutions: vec![256, 16, 48, 999],
+            default_algorithm: ResizeAlgorithm::Bicubic,
+            default_fit_mode: FitMode::Cover,
+            encode_all_as_png: true,
+            overwrite_existing_files: true,
+            macosicons_api_key: Some("  ".to_string()),
+        };
+        save_settings_to(&file, &cfg).unwrap();
+        let loaded = load_settings_from(&file).unwrap();
+        assert_eq!(loaded.theme, ThemeMode::Light);
+        assert_eq!(loaded.default_resolutions, vec![256, 16, 48]);
+        assert_eq!(loaded.default_algorithm, ResizeAlgorithm::Bicubic);
+    }
+}

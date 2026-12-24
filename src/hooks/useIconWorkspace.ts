@@ -1,0 +1,285 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { tauriApi } from '../services/tauriApi';
+import {
+  DEFAULT_TRANSFORM_OPTIONS,
+  STANDARD_RESOLUTIONS,
+  type AppSettings,
+  type ExportFormat,
+  type ExportResult,
+  type IcnsInspectionResult,
+  type LoadImageResponse,
+  type RenderPreviewResult,
+  type SourceImageInfo,
+  type TransformOptions,
+} from '../types';
+import { extractErrorMessage, getFileStem } from '../utils/format';
+
+export interface UseIconWorkspaceOptions {
+  settings: AppSettings;
+  onExportSuccess?: (result: ExportResult) => void;
+  onError?: (title: string, detail: string) => void;
+  onInfo?: (title: string, detail?: string) => void;
+}
+
+export function useIconWorkspace({
+  settings,
+  onExportSuccess,
+  onError,
+  onInfo,
+}: UseIconWorkspaceOptions) {
+  const [sourceInfo, setSourceInfo] = useState<SourceImageInfo | null>(null);
+  const [icnsInspection, setIcnsInspection] = useState<IcnsInspectionResult | null>(null);
+  const [sourcePreviewUrl, setSourcePreviewUrl] = useState<string | null>(null);
+  const [preview, setPreview] = useState<RenderPreviewResult | null>(null);
+
+  const [transform, setTransform] = useState<TransformOptions>({
+    ...DEFAULT_TRANSFORM_OPTIONS,
+    algorithm: settings.defaultAlgorithm,
+    fitMode: settings.defaultFitMode,
+  });
+  const [selectedResolutions, setSelectedResolutions] = useState<number[]>(
+    settings.defaultResolutions.length > 0
+      ? settings.defaultResolutions
+      : [...STANDARD_RESOLUTIONS],
+  );
+  const [exportFormat, setExportFormat] = useState<ExportFormat>('ico');
+  const [pngExportSize, setPngExportSize] = useState<number>(256);
+
+  const [isLoadingSource, setIsLoadingSource] = useState(false);
+  const [isRendering, setIsRendering] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
+  const [lastExport, setLastExport] = useState<ExportResult | null>(null);
+
+  const renderSeqRef = useRef(0);
+  const debounceRef = useRef<number | null>(null);
+
+  const applyLoadedResponse = useCallback(
+    (response: LoadImageResponse) => {
+      setSourceInfo(response.sourceInfo);
+      setIcnsInspection(response.icnsInspection);
+      setSourcePreviewUrl(response.sourcePreviewDataUrl);
+      setLastExport(null);
+      setTransform((prev) => ({
+        ...prev,
+        offsetX: 0,
+        offsetY: 0,
+        scale: 1.0,
+        zoom: 1.0,
+      }));
+      if (response.icnsInspection && response.icnsInspection.entries.length > 0) {
+        const best = response.icnsInspection.entries[response.icnsInspection.recommendedIndex];
+        onInfo?.(
+          `ICNS cargado (${response.icnsInspection.entries.length} capas detectadas)`,
+          `Se seleccionó automáticamente la mejor fuente: ${best.width}×${best.height} (${best.osType}).`,
+        );
+      }
+    },
+    [onInfo],
+  );
+
+  // Trigger debounced Rust preview rendering whenever source, transform, or resolutions change.
+  useEffect(() => {
+    if (!sourceInfo || selectedResolutions.length === 0) {
+      if (!sourceInfo) setPreview(null);
+      return;
+    }
+
+    if (debounceRef.current !== null) {
+      window.clearTimeout(debounceRef.current);
+    }
+
+    const seq = ++renderSeqRef.current;
+    debounceRef.current = window.setTimeout(async () => {
+      setIsRendering(true);
+      try {
+        const rendered = await tauriApi.renderPreview(transform, selectedResolutions);
+        if (seq === renderSeqRef.current) {
+          setPreview(rendered);
+        }
+      } catch (err) {
+        if (seq === renderSeqRef.current) {
+          onError?.('Error al generar vista previa', extractErrorMessage(err));
+        }
+      } finally {
+        if (seq === renderSeqRef.current) {
+          setIsRendering(false);
+        }
+      }
+    }, 55);
+
+    return () => {
+      if (debounceRef.current !== null) {
+        window.clearTimeout(debounceRef.current);
+      }
+    };
+  }, [sourceInfo, transform, selectedResolutions, settings.encodeAllAsPng, onError]);
+
+  const loadFromPath = useCallback(
+    async (path: string): Promise<boolean> => {
+      setIsLoadingSource(true);
+      try {
+        const response = await tauriApi.loadImageFromPath(path);
+        applyLoadedResponse(response);
+        return true;
+      } catch (err) {
+        onError?.('No se pudo abrir la imagen', extractErrorMessage(err));
+        return false;
+      } finally {
+        setIsLoadingSource(false);
+      }
+    },
+    [applyLoadedResponse, onError],
+  );
+
+  const loadFromFileDialog = useCallback(async (): Promise<boolean> => {
+    try {
+      const selected = await tauriApi.pickSingleImageFile();
+      if (!selected) return false;
+      return await loadFromPath(selected);
+    } catch (err) {
+      onError?.('Error abriendo selector de archivos', extractErrorMessage(err));
+      return false;
+    }
+  }, [loadFromPath, onError]);
+
+  const loadFromBytes = useCallback(
+    async (fileName: string, bytes: Uint8Array): Promise<boolean> => {
+      setIsLoadingSource(true);
+      try {
+        const response = await tauriApi.loadImageFromBytes(fileName, bytes);
+        applyLoadedResponse(response);
+        return true;
+      } catch (err) {
+        onError?.('No se pudo leer el archivo', extractErrorMessage(err));
+        return false;
+      } finally {
+        setIsLoadingSource(false);
+      }
+    },
+    [applyLoadedResponse, onError],
+  );
+
+  const selectIcnsEntry = useCallback(
+    async (index: number) => {
+      if (!sourceInfo?.isIcns) return;
+      setIsLoadingSource(true);
+      try {
+        const [updatedInfo, previewUrl] = await tauriApi.selectIcnsSource(index);
+        setSourceInfo(updatedInfo);
+        setSourcePreviewUrl(previewUrl);
+        setLastExport(null);
+      } catch (err) {
+        onError?.('Error seleccionando capa ICNS', extractErrorMessage(err));
+      } finally {
+        setIsLoadingSource(false);
+      }
+    },
+    [sourceInfo?.isIcns, onError],
+  );
+
+  const clearSource = useCallback(async () => {
+    try {
+      await tauriApi.clearActiveImage();
+    } catch {
+      // ignore if outside Tauri
+    }
+    setSourceInfo(null);
+    setIcnsInspection(null);
+    setSourcePreviewUrl(null);
+    setPreview(null);
+    setLastExport(null);
+  }, []);
+
+  const resetTransform = useCallback(() => {
+    setTransform({
+      ...DEFAULT_TRANSFORM_OPTIONS,
+      algorithm: settings.defaultAlgorithm,
+      fitMode: settings.defaultFitMode,
+    });
+  }, [settings.defaultAlgorithm, settings.defaultFitMode]);
+
+  const toggleResolution = useCallback((size: number) => {
+    setSelectedResolutions((prev) => {
+      if (prev.includes(size)) {
+        if (prev.length === 1) return prev;
+        return prev.filter((s) => s !== size);
+      }
+      return [...prev, size].sort((a, b) => a - b);
+    });
+  }, []);
+
+  const exportCurrent = useCallback(
+    async (customPath?: string): Promise<ExportResult | null> => {
+      if (!sourceInfo) return null;
+      if (exportFormat === 'ico' && selectedResolutions.length === 0) {
+        onError?.('Exportación inválida', 'Selecciona al menos una resolución para el ICO.');
+        return null;
+      }
+
+      const stem = getFileStem(sourceInfo.fileName);
+      const ext = exportFormat === 'ico' ? 'ico' : 'png';
+      const defaultName =
+        exportFormat === 'pngTransparent' ? `${stem}-transparente.${ext}` : `${stem}.${ext}`;
+
+      try {
+        const targetPath =
+          customPath ?? (await tauriApi.pickSavePath(defaultName, exportFormat));
+        if (!targetPath) return null;
+
+        setIsExporting(true);
+        const result = await tauriApi.exportIcon({
+          format: exportFormat,
+          outputPath: targetPath,
+          resolutions: selectedResolutions,
+          transform,
+          pngSize: exportFormat === 'ico' ? null : pngExportSize,
+        });
+        setLastExport(result);
+        onExportSuccess?.(result);
+        return result;
+      } catch (err) {
+        onError?.('Error al exportar icono', extractErrorMessage(err));
+        return null;
+      } finally {
+        setIsExporting(false);
+      }
+    },
+    [
+      sourceInfo,
+      exportFormat,
+      selectedResolutions,
+      transform,
+      pngExportSize,
+      onExportSuccess,
+      onError,
+    ],
+  );
+
+  return {
+    sourceInfo,
+    icnsInspection,
+    sourcePreviewUrl,
+    preview,
+    transform,
+    setTransform,
+    selectedResolutions,
+    setSelectedResolutions,
+    toggleResolution,
+    exportFormat,
+    setExportFormat,
+    pngExportSize,
+    setPngExportSize,
+    isLoadingSource,
+    isRendering,
+    isExporting,
+    lastExport,
+    loadFromPath,
+    loadFromFileDialog,
+    loadFromBytes,
+    applyLoadedResponse,
+    selectIcnsEntry,
+    clearSource,
+    resetTransform,
+    exportCurrent,
+  };
+}
