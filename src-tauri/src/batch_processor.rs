@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::fs;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -58,10 +59,27 @@ where
     let failed = AtomicUsize::new(0);
     let start = Instant::now();
 
+    // Assigned before going parallel so two inputs with the same stem never share an output.
+    let mut reserved = HashSet::new();
+    let target_paths: Vec<_> = config
+        .input_paths
+        .iter()
+        .map(|input| {
+            resolve_output_path(
+                output_dir,
+                Path::new(input),
+                config.export_format,
+                config.overwrite,
+                &mut reserved,
+            )
+        })
+        .collect();
+
     let items: Vec<BatchItemResult> = config
         .input_paths
         .par_iter()
-        .map(|input_str| {
+        .zip(&target_paths)
+        .map(|(input_str, target_path)| {
             let input_path = Path::new(input_str);
             let file_name = input_path
                 .file_name()
@@ -93,12 +111,6 @@ where
 
             let result: Result<BatchItemResult, AppError> = (|| {
                 let (session, _) = load_from_path(input_path)?;
-                let target_path = resolve_output_path(
-                    output_dir,
-                    input_path,
-                    config.export_format,
-                    config.overwrite,
-                );
                 let effective_transform = if config.auto_calibrate {
                     auto_calibrate(
                         &session.active_image,
@@ -189,6 +201,42 @@ mod tests {
     use crate::models::{ExportFormat, TransformOptions, STANDARD_RESOLUTIONS};
     use image::{Rgba, RgbaImage};
     use std::sync::Mutex;
+
+    #[test]
+    fn same_stem_inputs_get_distinct_outputs_even_when_overwriting() {
+        let in_dir = tempfile::tempdir().unwrap();
+        let out_dir = tempfile::tempdir().unwrap();
+        let img = RgbaImage::from_pixel(64, 64, Rgba([1, 2, 3, 255]));
+        let inputs: Vec<String> = ["logo.png", "Logo.bmp"]
+            .iter()
+            .map(|name| {
+                let path = in_dir.path().join(name);
+                img.save(&path).unwrap();
+                path.to_string_lossy().to_string()
+            })
+            .collect();
+
+        let summary = run_batch_job(
+            BatchJobConfig {
+                input_paths: inputs,
+                output_dir: out_dir.path().to_string_lossy().to_string(),
+                export_format: ExportFormat::Ico,
+                resolutions: vec![16, 32],
+                transform: TransformOptions::default(),
+                png_size: None,
+                overwrite: true,
+                auto_calibrate: false,
+            },
+            false,
+            Arc::new(AtomicBool::new(false)),
+            false,
+            |_| {},
+        )
+        .unwrap();
+
+        assert_eq!(summary.succeeded, 2);
+        assert_eq!(fs::read_dir(out_dir.path()).unwrap().count(), 2);
+    }
 
     #[test]
     fn processes_valid_and_corrupt_files_in_parallel_preserving_names() {

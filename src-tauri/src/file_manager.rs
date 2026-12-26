@@ -1,5 +1,7 @@
+use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use crate::error::AppError;
 use crate::models::{ExportFormat, HistoryEntry};
@@ -52,11 +54,13 @@ pub fn format_extension(format: ExportFormat) -> &'static str {
 
 /// Resolves an output path inside `output_dir`, preserving the original stem.
 /// When `overwrite` is false and the file exists, appends ` (1)`, ` (2)`, etc.
+/// Paths already in `reserved` are never returned again, even with `overwrite`.
 pub fn resolve_output_path(
     output_dir: &Path,
     input_path: &Path,
     format: ExportFormat,
     overwrite: bool,
+    reserved: &mut HashSet<String>,
 ) -> PathBuf {
     let raw_stem = input_path
         .file_stem()
@@ -65,14 +69,19 @@ pub fn resolve_output_path(
     let stem = sanitize_file_stem(raw_stem);
     let ext = format_extension(format);
 
+    // Lowercased: Windows file names are case-insensitive.
+    let mut claim = |path: &Path| {
+        (overwrite || !path.exists()) && reserved.insert(path.to_string_lossy().to_lowercase())
+    };
+
     let base = output_dir.join(format!("{stem}.{ext}"));
-    if overwrite || !base.exists() {
+    if claim(&base) {
         return base;
     }
 
     for counter in 1..=9999 {
         let candidate = output_dir.join(format!("{stem} ({counter}).{ext}"));
-        if !candidate.exists() {
+        if claim(&candidate) {
             return candidate;
         }
     }
@@ -121,24 +130,13 @@ pub fn write_bytes_safely(output_path: &Path, bytes: &[u8]) -> Result<u64, AppEr
         .join(temp_name);
 
     fs::write(&temp_path, bytes)?;
-    if let Err(rename_err) = fs::rename(&temp_path, output_path) {
-        // On Windows, `rename` fails if destination already exists; fallback to remove + rename.
-        if output_path.exists() {
-            let _ = fs::remove_file(output_path);
-            if let Err(err2) = fs::rename(&temp_path, output_path) {
-                let _ = fs::remove_file(&temp_path);
-                return Err(AppError::Io(format!(
-                    "No se pudo guardar '{}': {err2}",
-                    output_path.display()
-                )));
-            }
-        } else {
-            let _ = fs::remove_file(&temp_path);
-            return Err(AppError::Io(format!(
-                "No se pudo guardar '{}': {rename_err}",
-                output_path.display()
-            )));
-        }
+    // `rename` replaces an existing file on Windows too; never delete the destination first.
+    if let Err(err) = fs::rename(&temp_path, output_path) {
+        let _ = fs::remove_file(&temp_path);
+        return Err(AppError::Io(format!(
+            "No se pudo guardar '{}': {err}",
+            output_path.display()
+        )));
     }
 
     let size = fs::metadata(output_path)?.len();
@@ -189,15 +187,35 @@ pub fn save_history_to(path: &Path, entries: &[HistoryEntry]) -> Result<(), AppE
     Ok(())
 }
 
+/// Serializes read-modify-write of the history file (batch exports run in parallel).
+/// shortcut: in-process only; add a file lock if two app instances must share history.
+static HISTORY_LOCK: Mutex<()> = Mutex::new(());
+
+fn lock_history() -> MutexGuard<'static, ()> {
+    HISTORY_LOCK.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 pub fn append_history_entry(entry: HistoryEntry) -> Result<(), AppError> {
-    let path = history_file_path();
-    let mut entries = load_history_from(&path).unwrap_or_default();
+    append_history_entry_to(&history_file_path(), entry)
+}
+
+fn append_history_entry_to(path: &Path, entry: HistoryEntry) -> Result<(), AppError> {
+    let _guard = lock_history();
+    let mut entries = match load_history_from(path) {
+        Ok(entries) => entries,
+        Err(_) => {
+            // Keep a copy of the unreadable file before starting over; fail if we cannot.
+            fs::copy(path, path.with_extension(format!("{}.bak", uuid::Uuid::new_v4())))?;
+            Vec::new()
+        }
+    };
     entries.insert(0, entry);
     entries.truncate(MAX_HISTORY_ITEMS);
-    save_history_to(&path, &entries)
+    save_history_to(path, &entries)
 }
 
 pub fn delete_history_entry(id: &str) -> Result<Vec<HistoryEntry>, AppError> {
+    let _guard = lock_history();
     let path = history_file_path();
     let mut entries = load_history_from(&path)?;
     entries.retain(|e| e.id != id);
@@ -206,12 +224,38 @@ pub fn delete_history_entry(id: &str) -> Result<Vec<HistoryEntry>, AppError> {
 }
 
 pub fn clear_history() -> Result<(), AppError> {
+    let _guard = lock_history();
     save_history_to(&history_file_path(), &[])
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keeps_every_entry_on_concurrent_appends_and_backs_up_corrupt_history() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("history.json");
+        fs::write(&path, "not json").unwrap();
+
+        std::thread::scope(|scope| {
+            for i in 0..20 {
+                let path = &path;
+                scope.spawn(move || {
+                    let entry: HistoryEntry = serde_json::from_value(serde_json::json!({
+                        "id": i.to_string(), "timestamp": "", "sourceName": "", "sourcePath": null,
+                        "outputPath": "", "format": "ico", "resolutions": [], "fileSizeBytes": 0,
+                        "hasTransparency": false, "algorithm": "lanczos"
+                    }))
+                    .unwrap();
+                    append_history_entry_to(path, entry).unwrap();
+                });
+            }
+        });
+
+        assert_eq!(load_history_from(&path).unwrap().len(), 20);
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2); // history + one .bak
+    }
 
     #[test]
     fn sanitizes_windows_forbidden_chars() {
@@ -223,14 +267,17 @@ mod tests {
     fn resolves_unique_output_paths_when_overwrite_false() {
         let dir = tempfile::tempdir().unwrap();
         let input = Path::new("/tmp/Finder.icns");
-        let first = resolve_output_path(dir.path(), input, ExportFormat::Ico, false);
+        let resolve = |overwrite| {
+            resolve_output_path(dir.path(), input, ExportFormat::Ico, overwrite, &mut HashSet::new())
+        };
+        let first = resolve(false);
         assert_eq!(first.file_name().unwrap(), "Finder.ico");
         fs::write(&first, b"test").unwrap();
 
-        let second = resolve_output_path(dir.path(), input, ExportFormat::Ico, false);
+        let second = resolve(false);
         assert_eq!(second.file_name().unwrap(), "Finder (1).ico");
 
-        let overwrite = resolve_output_path(dir.path(), input, ExportFormat::Ico, true);
+        let overwrite = resolve(true);
         assert_eq!(overwrite.file_name().unwrap(), "Finder.ico");
     }
 }
